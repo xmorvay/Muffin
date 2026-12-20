@@ -6,16 +6,16 @@
 
 <p align="center"><em>Browser session protection</em> &nbsp; ~ &nbsp; Windows x64</p>
 
-<p align="center"><a href="https://github.com/xmorvay/Muffin/releases">Releases</a> &nbsp; &middot; &nbsp; <a href="#compile">Compile</a> &nbsp; &middot; &nbsp; <a href="docs/testing.md">Test results</a></p>
+<p align="center"><a href="https://github.com/xmorvay/Muffin/releases">Releases</a> &nbsp; &middot; &nbsp; <a href="#how-it-works">How it works</a> &nbsp; &middot; &nbsp; <a href="#compile">Compile</a></p>
 
 ## How it works
 
-When Chrome opens its cookie database, Muffin checks which process made the request. A different application gets `Access denied` even if it runs as administrator.
+Muffin protects selected session files for Chrome, Edge, Brave, Vivaldi, Opera, Opera GX and Firefox.
 
-The [service](service/src/browsers.rs) checks each browser’s publisher and installation path. The [minifilter](driver/src/files.rs) applies the matching rules to selected files in the browser’s default profile directories.
+The [service](service/src/browsers.rs) checks each browser’s publisher and installation path. When an application opens a protected file, the [minifilter](driver/src/files.rs) checks that the process belongs to the matching browser family.
 
 <p align="center">
-  <a href="docs/testing.md#browser-sessions"><img src="docs/status.svg" width="620" alt="Muffin status on Windows 11 with rules enabled for Chrome, Edge, Brave, Vivaldi, Opera, Opera GX and Firefox"></a>
+  <img src="docs/selftest.png" width="560" alt="Muffin self-test output for browser profiles, SQLite files, storage paths and access rules">
 </p>
 
 ## Compile
@@ -28,4 +28,4 @@ cargo xtask build
 target\lab\muffin.exe selftest
 ```
 
-**Experimental**
+> **Experimental**
