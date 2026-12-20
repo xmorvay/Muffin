@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 154" width="560" height="154" role="img" aria-labelledby="title">
+  <title id="title">TryPullCookie.exe selftest output</title>
+  <rect width="560" height="154" fill="#080909" rx="7"/>
+  <g font-family="Consolas, 'Liberation Mono', monospace" font-size="18" fill="#f3f3f3" xml:space="preserve" style="white-space:pre">
+    <text x="27" y="39">[&#160;&#160;<tspan fill="#59bd63">OK</tspan>&#160;&#160;] Matched 7 synthetic browser profiles.</text>
+    <text x="27" y="68">[&#160;&#160;<tspan fill="#59bd63">OK</tspan>&#160;&#160;] Excluded the profile outside the lab.</text>
+    <text x="27" y="97">[&#160;&#160;<tspan fill="#59bd63">OK</tspan>&#160;&#160;] Verified the process access mask.</text>
+    <text x="27" y="126">[&#160;&#160;<tspan fill="#59bd63">OK</tspan>&#160;&#160;] Rejected a malformed policy reply.</text>
+  </g>
+</svg>
