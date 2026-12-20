@@ -1,86 +1,64 @@
-# Testing
+# Windows 11 test report
 
-[Muffin](../README.md) targets Windows 11 x64 24H2. Use an isolated guest for driver tests. The [INF](../driver/muffin.inf) uses Microsoft's [PassThrough sample](https://github.com/microsoft/Windows-driver-samples/tree/main/filesys/miniFilter/passThrough) altitude. It can collide with another filter.
+**Experimental prerelease for disposable VMs only.** Windows 11 Enterprise LTSC Evaluation x64, build 26100. Hyper-V Generation 2, four vCPUs, 6 GiB startup RAM with dynamic memory, no network adapter. The guest used test signing with virtual Secure Boot off and no vTPM. Standard Driver Verifier checks targeted `muffin.sys` for one boot.
 
-## Test signing
+## Browser sessions
 
-Install OpenSSL 3 on PATH alongside the Windows SDK and WDK.
+The tests used a fresh local Windows account and headless browsers with the standard profile paths on C:. A loopback HTTP server set a non-sensitive cookie, redirected the browser and checked only the test value. The next launch requested a page that did not set a cookie. No external login or personal account was used.
 
-```text
-cargo xtask test-sign
-cargo xtask verify
-```
+| Browser | Version | Cookie round trip | Return after relaunch |
+| --- | --- | --- | --- |
+| Chrome | 159.0.8154.113 | Passed | Passed |
+| Edge | 122.0.2365.106 | Passed | Recovery only |
+| Brave | 159.1.101.67 | Passed | Passed |
+| Vivaldi | 8.3.4191.59 | Passed | Recovery only |
+| Opera | 142.0.6098.45 | Passed | Recovery only |
+| Opera GX | 142.0.6098.52 | Passed | Recovery only |
+| Firefox | 162.0.1 | Passed | Passed |
 
-The [signing task](../xtask/src/signing.rs) creates a seven-day RSA test certificate. SignTool signs the driver and both executables with SHA-256. Inf2Cat builds the catalog from the signed driver and the INF. SignTool then signs the catalog.
+Chrome, Brave and Firefox exited normally in the successful runs. Edge's older headless mode lost the cookie after a normal exit. In the other Edge run, Vivaldi and both Opera builds, the headless processes stayed open. The test runner terminated those test processes before relaunch. All four recovered the cookie. Normal shutdown, interactive browsing, sync, sign-in and updates still need testing.
 
-`target\Muffin-test-signed.zip` contains the five package files and the public certificate. Each run creates a new key. The encrypted temporary PFX is removed after signing. No certificate is installed. `cargo xtask package` builds the separate unsigned archive.
+[Chrome screenshot](Chrome-resume.png) · [Timestamped CLI output](terminal.json)
 
-`verify` checks both executables with `/pa`, the driver and catalog with `/kp` and both catalog members with `/kp /c`. It exits with an error if any [SignTool check](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/verifying-the-test-signature) fails.
+## Enforcement
 
-## Windows Sandbox
+- Both a standard user and an elevated administrator received Windows error 5 on each of seven cookie databases. All 14 opens succeeded with the filter stopped. The tests opened handles without reading database contents.
+- The [guest suite](../tests/tests/guest.rs) passed its authorized probe, hard link, 400 parallel attempts, service restart, unload, reload and standard-user tests. Filter Manager reported an instance on C: at altitude 370030.
+- On the four running recovery-test browsers, an external test process requested process access `0x106A` and received `0x1000`. For threads it requested `0x830` and received `0xC00`. These results show reductions in write, remote thread creation and context-setting rights. The test never wrote process memory or ran an injection payload.
+- SignTool `/pa` passed for both executables, the driver, the catalog and its two members. All four `/kp` checks failed because the test certificate has no Microsoft root. Trusting a local certificate alone did not resolve error 577 in the earlier Windows Sandbox test.
 
-These results cover the build tested before the rename to Muffin. For the current driver, see [Hyper-V guest](#hyper-v-guest).
+## Measurements
 
-| Check | Result |
-| --- | --- |
-| Offline Rust tests on the host | 9 passed |
-| InfVerif and ApiValidator | Passed |
-| Unsigned package | `0x800B0100` missing signature |
-| Local signature without certificate trust | `0x800B0109` untrusted root |
-| Trusted Root only | `0xE0000242` publisher approval required |
-| Trusted Root and Trusted Publishers | PnPUtil installed the package as `oem0.inf` |
-| SignTool Authenticode verification | 4 files and 2 catalog members passed |
-| SignTool kernel policy | No chain to a Microsoft root |
-| Driver start | Windows error 577, filter absent from `fltmc` |
-| CLI in Sandbox | Blocked by Device Guard |
-| [Kernel tests](../tests/tests/guest.rs) | 2 skipped |
+Three runs of 20,000 cached NTFS opens and closes per configuration, after 1,000 warm-ups per run. The table reports the median of each set of three runs, in microseconds. The target was an unrelated temporary file. The two Verifier configurations ran in a separate boot. These measurements do not predict page load times.
 
-Two disposable Windows Sandbox sessions reproduced the startup failure on build 26100.10251. Only the guests received the public certificate. Adding it to [Trusted Publishers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/trusted-publishers-certificate-store) allowed unattended installation. The [kernel signing policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) still rejected the driver.
+| Configuration | Median | p95 | p99 |
+| --- | ---: | ---: | ---: |
+| Driver unloaded | 8.6 | 9.0 | 18.6 |
+| Browser mode | 24.7 | 33.6 | 55.1 |
+| Driver unloaded, Verifier boot | 20.0 | 25.3 | 43.8 |
+| Browser mode with Verifier | 108.9 | 152.3 | 198.2 |
 
-PnPUtil reported successful package removal. The stopped service remained visible immediately afterward. Both Sandbox sessions were discarded.
+In a 300.76-second Verifier run, all 4,225 repeated database opens were denied. The service used 0.03125 CPU seconds (about 0.003% across four vCPUs) and peaked at 7.86 MiB sampled working set. These figures exclude kernel and browser costs. No crash event or dump was found. Verifier recorded seven loads and seven unloads across development builds. Long-term stability remains unverified.
 
-## Where can I test the driver?
+A later run without Verifier recorded one successful open with an unresolved path across the volume. Its target is unknown. This is a coverage gap. The cumulative counter can flag multiple status samples for the same open.
 
-[WDK validation](https://learn.microsoft.com/en-us/windows-hardware/drivers/develop/validating-windows-drivers) and the [SQLite tests](../tests/tests/sqlite.rs) run without changing Windows security settings.
+## Guest setup
 
-Microsoft's [preproduction signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/preproduction-driver-signing-and-install) requires a provisioned test machine. [Attestation and WHCP submissions](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs) require an EV certificate linked to the Hardware Dev Center account.
+Use a clean, offline Windows 11 24H2 x64 VM with [test signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) enabled. The [sample altitude](../driver/muffin.inf) can collide with another filter. Never trust the test certificate on the host.
 
-## Hyper-V guest
+1. With OpenSSL 3 and the [build tools](../README.md#compile) on the build machine, run `cargo xtask test-sign`. Each run generates a fresh seven-day certificate, signs both executables and the driver, builds the catalog and signs it. The temporary PFX is removed.
+2. Transfer `target\test-signed` to `C:\Program Files\Muffin` in the guest. Trust that build's public certificate in the guest's Trusted Root and Trusted Publishers stores. For a downloaded archive, verify both SHA-256 manifests and the embedded test signer before trusting anything. The ZIP omits standalone certificates.
+3. From that folder, run `muffin.exe install` as administrator. Close browsers and background processes, then run `muffin.exe start --browsers`. Confirm each expected family with `muffin.exe status` before launching browsers. Use `muffin.exe stop` and `muffin.exe uninstall` to remove the package. Discard the guest after testing.
+4. For synthetic testing, start with an installed, stopped package and no existing `C:\MuffinLab`. Build with `cargo test --release -p tests --test guest --no-run` and a static CRT. Copy the executable into the guest. Set `MUFFIN_GUEST=isolated-hyper-v`, then use `--ignored --exact elevated_lifecycle` as administrator and `--ignored --exact standard_account` as a standard user. Run `open_latency` separately.
 
-Both guest tests passed on Windows Server 2022 Standard Evaluation x64 (build 20348) in a Generation 1 VM with no network adapter. Windows 11 24H2 still needs a live kernel test.
+## Limitations
 
-| Check | Result |
-| --- | --- |
-| SignTool `/pa` | Both executables, driver, catalog and both catalog members passed |
-| SignTool `/kp` | Failed. The test certificate has no chain to a Microsoft root |
-| Filter Manager | `fltmc` confirmed attachment to C: at altitude 370030 |
-| Driver Verifier | Both tests passed with [standard checks](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/verifier-command-line) enabled for `muffin.sys` |
-| Removal and reinstall | Both service registrations disappeared. Both tests passed again after reinstall |
-| Five additional stop/start cycles | The fixture opened after every unload and access was denied after every reload |
+The [service](../service/src/browsers.rs) checks the local Authenticode chain, signer display name and machine-wide installation path at startup. It skips running browsers and uses no online revocation check. The [kernel](../driver/src/process.rs) tracks subsequent process starts by image path. A file replacement after enrollment, a launch race or untrusted code running inside a browser can defeat these checks.
 
-Verifier recorded 11 loads and 11 unloads across the two builds tested in one boot. No crash events or dumps were found. The command-line kernel debugger resolved `DriverEntry` from the signed image and its PDB offline. This was a short test, with no live debugger attached.
+Rules cover [selected files](../shared/src/profiles.rs) in default Local and Roaming paths. Per-user installs, portable profiles, custom folders and other volumes are outside scope. Existing handles, unresolved names and unmarked aliases can leave gaps. Browser mode ends on service disconnection or process table exhaustion. Administrators can stop the service.
 
-### Reproduce the run
+Handle restrictions start at the first matching open. Initial handles, same-family operations and memory reads remain outside this protection. Image notifications count mappings. They do not block DLLs. See Microsoft's [supported handle rights](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdm/ns-wdm-_ob_pre_create_handle_information).
 
-Use a disposable, offline guest with [test signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) enabled. Keep the certificate and boot changes inside that guest.
+## Packaging
 
-For Server 2022, run `cargo xtask test-sign-server` on the build machine. The task generates a separate [minifilter INF](https://learn.microsoft.com/en-us/windows-hardware/drivers/ifs/creating-an-inf-file-for-a-minifilter-driver) with the instance keys under `Instances`, runs InfVerif with `/u` for build 20348 and targets `ServerFE_X64` in Inf2Cat. The Windows 11 package keeps `Parameters\Instances` and the `/w` check.
-
-Copy the contents of `target\server-2022-test-signed` to `C:\Program Files\Muffin` in the guest. Trust the package's public certificate in the guest's local machine Trusted Root and Trusted Publishers stores. Run `muffin.exe install` from that folder as administrator.
-
-Build the test executable with `cargo test --release -p tests --test guest --no-run` and copy it to the guest. The test run used a static CRT and PowerShell Direct.
-
-The [guest tests](../tests/tests/guest.rs) require an installed, stopped package in `C:\Program Files\Muffin` and create their own fixture directory. Start with no existing `C:\MuffinLab` directory. Set `MUFFIN_GUEST` to `isolated-hyper-v` in each guest test session.
-
-1. Run `elevated_lifecycle` as an elevated administrator. It checks the service probe, a hard link, 400 open attempts across eight threads, the driver denial counter, a service restart and filter unload and reload.
-2. Run `standard_account` as a separate standard user. It checks access to the control database and confirms that the driver counted a denied open.
-
-Pass `--ignored --exact` followed by the test name to the guest test executable. Each lifecycle run needs a new fixture directory.
-
-## Scope
-
-[Status](../src/integrity.rs#L32) checks both services, a filter instance and a recent driver report. Loss of the service revokes the test client's access. The loaded filter retains its file rules.
-
-The [probe](../service/src/main.rs#L63) checks its own signature. The kernel checks its image path and holds a process reference. No browser publisher is authorized. Unresolved paths, unmarked aliases, existing handles and reparse points can leave gaps. The unresolved path counter covers successful opens across the volume. Failed opens and reparse responses do not increment it.
-
-[Handle callbacks](../driver/src/process.rs#L106) reduce selected rights to the authorized probe. They leave `PROCESS_VM_READ` unchanged. [Image notifications](../driver/src/process.rs#L84) count mappings without blocking DLL loads.
+Run `pwsh -File scripts/package.ps1` after guest validation. The script packages the five tested files and an internal SHA-256 manifest. The external manifest covers the ZIP. The [mirror workflow](../.github/workflows/mirror.yml) accepts published prereleases, checks the digests, pushes the archive to GHCR and compares the downloaded files byte for byte.
