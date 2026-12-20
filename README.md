@@ -8,26 +8,34 @@
 
 <p align="center"><a href="#file-access">File access</a> &nbsp; &middot; &nbsp; <a href="#compile">Compile</a> &nbsp; &middot; &nbsp; <a href="docs/testing.md">Testing</a></p>
 
-<p align="center">
-  <a href="src/main.rs#L12"><img src="docs/selftest.svg" width="560" alt="muffin.exe selftest — offline policy checks"></a>
-</p>
-
 ## File access
 
-[muffin.sys](driver/src/files.rs#L51) checks each user-mode open against [seven browser layouts](shared/src/profiles.rs#L78). The rules cover synthetic profiles under `\MuffinLab\` on NTFS.
+Muffin currently applies its rules only to test profiles under `\MuffinLab\` on NTFS.
 
-### Why can an administrator get access denied?
+When an application opens a file, [muffin.sys](driver/src/files.rs#L51) checks its normalized path against the [rules for seven browsers](shared/src/profiles.rs#L78). For Firefox, the same rule covers `cookies.sqlite` and its `-wal`, `-shm` and `-journal` files.
 
-Only the [authorized service process](driver/src/process.rs#L27) can open a matching file. The filter rejects other requests before they reach NTFS.
+### Who can open a matching file?
+
+Muffin compares the process opening the file with the [authorized service process](driver/src/process.rs#L27) for the current session. The same check applies to applications running as administrator.
+
+If the check fails, the driver returns `STATUS_ACCESS_DENIED` before NTFS opens the file.
 
 ```rust
 unsafe { deny(data) };
 return FLT_PREOP_COMPLETE;
 ```
 
+### Offline checks
+
+Run [`muffin.exe selftest`](src/main.rs#L12) to check the rules without loading the driver or reading browser data.
+
+<p align="center">
+  <a href="src/main.rs#L12"><img src="docs/selftest.svg" width="560" alt="muffin.exe selftest — offline policy checks"></a>
+</p>
+
 ## Compile
 
-Use Rust 1.98.1, MSVC x64, LLVM and Windows SDK and WDK 10.0.26100.0.
+The build uses Rust 1.98.1, the x64 MSVC tools, LLVM and version 10.0.26100.0 of the Windows SDK and WDK.
 
 ```text
 cargo xtask check
@@ -35,4 +43,4 @@ cargo xtask build
 target\lab\muffin.exe selftest
 ```
 
-The [offline checks](src/main.rs#L12) run without loading the driver. [Kernel testing](docs/testing.md#hyper-v-guest) is still pending.
+The build writes the driver and executables to `target\lab`. [Kernel testing](docs/testing.md#hyper-v-guest) is still pending.
