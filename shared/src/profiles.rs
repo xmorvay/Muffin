@@ -41,10 +41,7 @@ pub fn service_image(name: &[u16]) -> bool {
     let (number, path) = component(rest);
     !number.is_empty()
         && number.iter().all(|v| (48..=57).contains(v))
-        && same(
-            path,
-            r"Program Files\TryPullCookie\TryPullCookieService.exe",
-        )
+        && same(path, r"Program Files\Muffin\muffin-service.exe")
 }
 
 fn component(path: &[u16]) -> (&[u16], &[u16]) {
@@ -79,7 +76,7 @@ fn sensitive(browser: Browser, path: &[u16]) -> bool {
 }
 
 pub fn protected(path: &[u16]) -> Option<Browser> {
-    let path = strip(path, "\\TryPullCookieLab\\")?;
+    let path = strip(path, "\\MuffinLab\\")?;
     let path = path.split(|&c| c == b':' as u16).next()?;
     for &(browser, root) in ROOTS {
         let Some(rest) = strip(path, root).and_then(|p| p.strip_prefix(&[SEP])) else {

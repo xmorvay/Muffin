@@ -16,11 +16,11 @@ use windows_sys::{
     core::w,
 };
 
-pub const SERVICE: *const u16 = w!("TryPullCookie");
-pub const DRIVER: *const u16 = w!("morvay");
-pub const REGISTRY: *const u16 = w!("SOFTWARE\\TryPullCookie");
-pub const INSTALL: &str = r"C:\Program Files\TryPullCookie";
-pub const PROBE: &str = r"C:\TryPullCookieLab\Google\Chrome\User Data\Default\Network\Cookies";
+pub const SERVICE: *const u16 = w!("MuffinService");
+pub const DRIVER: *const u16 = w!("muffin");
+pub const REGISTRY: *const u16 = w!("SOFTWARE\\Muffin");
+pub const INSTALL: &str = r"C:\Program Files\Muffin";
+pub const PROBE: &str = r"C:\MuffinLab\Google\Chrome\User Data\Default\Network\Cookies";
 
 pub fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
     value.as_ref().encode_wide().chain([0]).collect()

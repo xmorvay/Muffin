@@ -75,8 +75,7 @@ fn serve(probe: bool) -> io::Result<()> {
     }
     let event = unsafe { OwnedHandle::from_raw_handle(event) };
     let exe = env::current_exe()?;
-    let verified =
-        probe && exe == Path::new(INSTALL).join("TryPullCookieService.exe") && signed(&exe);
+    let verified = probe && exe == Path::new(INSTALL).join("muffin-service.exe") && signed(&exe);
     let mut fixture = None;
     while !STOP.load(Ordering::Acquire) {
         let msg = receive(port.as_raw_handle(), event.as_raw_handle())?;

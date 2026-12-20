@@ -100,9 +100,9 @@ unsafe extern "C" fn publish(filter: PVOID) {
 }
 
 pub unsafe fn open(filter: PFLT_FILTER) -> Result<(), NTSTATUS> {
-    // service sid for TryPullCookie
+    // service sid for muffinservice
     let mut sid = [
-        0x601u32, 0x05000000, 80, 2835919965, 3249399210, 2335541287, 2695847779, 4284378556,
+        0x601u32, 0x05000000, 80, 2579899819, 1667292628, 2556426445, 83418641, 1463199282,
     ];
     let mut acl = [0u64; 12];
     let mut descriptor = [0u64; 8];

@@ -71,14 +71,14 @@ fn main() -> io::Result<()> {
     };
     let mut driver = cargo(if check { "clippy" } else { "build" });
     driver
-        .args(["--release", "-p", "morvay"])
+        .args(["--release", "-p", "muffin-driver"])
         .env("LIBCLANG_PATH", clang()?)
         .env("RUSTFLAGS", "-C target-feature=+crt-static");
     if check {
         driver.args(["--", "-D", "warnings"]);
     }
     run(&mut driver)?;
-    let inf = Path::new("driver/morvay.inf");
+    let inf = Path::new("driver/muffin.inf");
     run(
         Command::new(kits.join("Tools").join(KIT).join("x64/InfVerif.exe"))
             .arg("/w")
@@ -91,24 +91,18 @@ fn main() -> io::Result<()> {
     }
     run(cargo("build")
         .env("RUSTFLAGS", "-C target-feature=+crt-static")
-        .args([
-            "--release",
-            "-p",
-            "TryPullCookie",
-            "-p",
-            "TryPullCookieService",
-        ]))?;
+        .args(["--release", "-p", "muffin", "-p", "muffin-service"]))?;
     let source = target.join(TARGET).join("release");
     let label = if signed { "test-signed" } else { "lab" };
     let out = target.join(label);
     fs::create_dir_all(&out)?;
-    let cat = out.join("morvay.cat");
+    let cat = out.join("muffin.cat");
     if cat.exists() {
         fs::remove_file(&cat)?;
     }
-    fs::copy(source.join("morvay.dll"), out.join("morvay.sys"))?;
-    fs::copy(inf, out.join("morvay.inf"))?;
-    for exe in ["TryPullCookie.exe", "TryPullCookieService.exe"] {
+    fs::copy(source.join("muffin_driver.dll"), out.join("muffin.sys"))?;
+    fs::copy(inf, out.join("muffin.inf"))?;
+    for exe in ["muffin.exe", "muffin-service.exe"] {
         fs::copy(source.join(exe), out.join(exe))?;
     }
     let apis = kits
@@ -116,16 +110,12 @@ fn main() -> io::Result<()> {
         .join(KIT)
         .join("universalDDIs/x64/UniversalDDIs.xml");
     run(Command::new(bin.join("x64/ApiValidator.exe"))
-        .arg(format!("-BinaryPath:{}", out.join("morvay.sys").display()))
+        .arg(format!("-BinaryPath:{}", out.join("muffin.sys").display()))
         .arg(format!("-SupportedApiXmlFiles:{}", apis.display())))?;
-    run(Command::new(out.join("TryPullCookie.exe")).arg("selftest"))?;
+    run(Command::new(out.join("muffin.exe")).arg("selftest"))?;
     let key = if signed {
         let key = signing::TestKey::generate(&out)?;
-        for file in [
-            "morvay.sys",
-            "TryPullCookie.exe",
-            "TryPullCookieService.exe",
-        ] {
+        for file in ["muffin.sys", "muffin.exe", "muffin-service.exe"] {
             key.sign(&bin, &out.join(file))?;
         }
         Some(key)
@@ -159,15 +149,15 @@ fn main() -> io::Result<()> {
         archive
             .arg("-a")
             .arg("-cf")
-            .arg(target.join(format!("TryPullCookie-{label}.zip")))
+            .arg(target.join(format!("Muffin-{label}.zip")))
             .arg("-C")
             .arg(&out)
             .args([
-                "morvay.inf",
-                "morvay.cat",
-                "morvay.sys",
-                "TryPullCookie.exe",
-                "TryPullCookieService.exe",
+                "muffin.inf",
+                "muffin.cat",
+                "muffin.sys",
+                "muffin.exe",
+                "muffin-service.exe",
             ]);
         if signed {
             archive.arg("test.cer");

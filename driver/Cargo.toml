@@ -1,5 +1,5 @@
 [package]
-name = "morvay"
+name = "muffin-driver"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

@@ -3,22 +3,6 @@
 version = 4
 
 [[package]]
-name = "TryPullCookie"
-version = "0.1.0"
-dependencies = [
- "shared",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "TryPullCookieService"
-version = "0.1.0"
-dependencies = [
- "shared",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -354,7 +338,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
-name = "morvay"
+name = "muffin"
+version = "0.1.0"
+dependencies = [
+ "shared",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "muffin-driver"
 version = "0.1.0"
 dependencies = [
  "bindgen",
@@ -362,6 +354,14 @@ dependencies = [
  "wdk-build",
  "wdk-panic",
  "wdk-sys",
+]
+
+[[package]]
+name = "muffin-service"
+version = "0.1.0"
+dependencies = [
+ "shared",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -81,7 +81,7 @@ unsafe extern "system" fn DriverEntry(driver: PDRIVER_OBJECT, _: PUNICODE_STRING
         FLT_CONTEXT_REGISTRATION {
             ContextType: FLT_STREAM_CONTEXT as u16,
             Size: 1,
-            PoolTag: u32::from_le_bytes(*b"vrom"),
+            PoolTag: u32::from_le_bytes(*b"nffM"),
             ..Default::default()
         },
         FLT_CONTEXT_REGISTRATION {

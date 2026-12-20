@@ -18,7 +18,7 @@ fn selftest() -> io::Result<()> {
             Browser::Opera | Browser::OperaGx => r"Network\Cookies",
             _ => r"Default\Network\Cookies",
         };
-        let path = format!(r"\TryPullCookieLab\{root}\{file}");
+        let path = format!(r"\MuffinLab\{root}\{file}");
         if classify(&path) != Some(browser) {
             return Err(io::Error::other("Browser profile rule failed"));
         }
@@ -37,13 +37,13 @@ fn selftest() -> io::Result<()> {
     }
     Pass.log("Matched SQLite journals, WAL and SHM files");
     for folder in ["Local Storage", "Session Storage"] {
-        let file = format!(r"\TryPullCookieLab\Google\Chrome\User Data\Default\{folder}\CURRENT");
+        let file = format!(r"\MuffinLab\Google\Chrome\User Data\Default\{folder}\CURRENT");
         if classify(&file) != Some(Browser::Chrome) {
             return Err(io::Error::other("Storage path rule failed"));
         }
     }
     Pass.log("Verified local and session storage paths");
-    for root in [r"\Users\Test", r"\TryPullCookieLab2"] {
+    for root in [r"\Users\Test", r"\MuffinLab2"] {
         if classify(&format!(
             r"{root}\Google\Chrome\User Data\Default\Network\Cookies"
         ))
@@ -109,10 +109,10 @@ fn run() -> io::Result<()> {
         "diagnostics" => {
             let root = env::current_exe()?.parent().unwrap().to_owned();
             for item in [
-                "morvay.sys",
-                "morvay.cat",
-                "TryPullCookie.exe",
-                "TryPullCookieService.exe",
+                "muffin.sys",
+                "muffin.cat",
+                "muffin.exe",
+                "muffin-service.exe",
             ] {
                 let path = root.join(item);
                 if !path.is_file() {
@@ -138,7 +138,7 @@ fn run() -> io::Result<()> {
         "monitor" => integrity::monitor()?,
         "selftest" => selftest()?,
         "help" | "--help" => println!(
-            "TryPullCookie install | uninstall | start [--probe] | stop | status | monitor | diagnostics | selftest"
+            "muffin install | uninstall | start [--probe] | stop | status | monitor | diagnostics | selftest"
         ),
         _ => return Err(io::Error::other("Unknown command")),
     }

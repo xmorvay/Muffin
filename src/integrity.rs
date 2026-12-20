@@ -33,8 +33,8 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
     let mut pid = 0;
     let mut ready = true;
     for (name, label, service) in [
-        (DRIVER, "morvay.sys minifilter", false),
-        (SERVICE, "TryPullCookie service", true),
+        (DRIVER, "muffin.sys minifilter", false),
+        (SERVICE, "Muffin service", true),
     ] {
         match scm::status(name)? {
             Some(info) if info.dwCurrentState == SERVICE_RUNNING => {

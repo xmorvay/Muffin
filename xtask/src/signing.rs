@@ -43,7 +43,7 @@ impl TestKey {
                 "-days",
                 "7",
                 "-subj",
-                "/CN=TryPullCookie Lab Only",
+                "/CN=Muffin Lab Only",
                 "-addext",
                 "basicConstraints=critical,CA:FALSE",
                 "-addext",
@@ -117,17 +117,17 @@ impl Drop for TestKey {
 pub fn verify(bin: &Path, out: &Path) -> io::Result<()> {
     let mut failures = 0;
     for (policy, file, catalog) in [
-        ("/pa", "TryPullCookie.exe", false),
-        ("/pa", "TryPullCookieService.exe", false),
-        ("/kp", "morvay.sys", false),
-        ("/kp", "morvay.cat", false),
-        ("/kp", "morvay.sys", true),
-        ("/kp", "morvay.inf", true),
+        ("/pa", "muffin.exe", false),
+        ("/pa", "muffin-service.exe", false),
+        ("/kp", "muffin.sys", false),
+        ("/kp", "muffin.cat", false),
+        ("/kp", "muffin.sys", true),
+        ("/kp", "muffin.inf", true),
     ] {
         let mut tool = Command::new(bin.join("x64/signtool.exe"));
         tool.args(["verify", "/v", "/debug", policy]);
         if catalog {
-            tool.arg("/c").arg(out.join("morvay.cat"));
+            tool.arg("/c").arg(out.join("muffin.cat"));
         }
         if !tool.arg(out.join(file)).status()?.success() {
             failures += 1;

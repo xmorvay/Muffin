@@ -16,10 +16,7 @@ use std::{
 use windows_sys::Win32::System::Services::*;
 
 fn guest(elevated: bool) {
-    assert_eq!(
-        env::var("TRYPULLCOOKIE_GUEST").as_deref(),
-        Ok("isolated-hyper-v")
-    );
+    assert_eq!(env::var("MUFFIN_GUEST").as_deref(), Ok("isolated-hyper-v"));
     let output = Command::new("reg.exe")
         .args([
             "query",
@@ -99,7 +96,7 @@ fn expect_denials(minimum: u64) {
 
 fn cli(args: &[&str]) {
     assert!(
-        Command::new(Path::new(INSTALL).join("TryPullCookie.exe"))
+        Command::new(Path::new(INSTALL).join("muffin.exe"))
             .args(args)
             .status()
             .unwrap()
@@ -118,7 +115,7 @@ fn denied() {
 fn elevated_lifecycle() {
     guest(true);
     assert_eq!(service().dwCurrentState, SERVICE_STOPPED);
-    let root = Path::new(r"C:\TryPullCookieLab");
+    let root = Path::new(r"C:\MuffinLab");
     fs::create_dir(root).unwrap();
     support::create(Path::new(PROBE));
     let control = root.join("control.sqlite");
@@ -147,7 +144,7 @@ fn elevated_lifecycle() {
     expect_denials(initial.denied + 401);
     assert!(
         Command::new("sc.exe")
-            .args(["stop", "TryPullCookie"])
+            .args(["stop", "MuffinService"])
             .status()
             .unwrap()
             .success()
@@ -159,7 +156,7 @@ fn elevated_lifecycle() {
     denied();
     assert!(
         Command::new("sc.exe")
-            .args(["start", "TryPullCookie"])
+            .args(["start", "MuffinService"])
             .status()
             .unwrap()
             .success()
@@ -180,7 +177,7 @@ fn elevated_lifecycle() {
 #[ignore = "run from a standard account after the elevated guest test"]
 fn standard_account() {
     guest(false);
-    fs::File::open(r"C:\TryPullCookieLab\control.sqlite").unwrap();
+    fs::File::open(r"C:\MuffinLab\control.sqlite").unwrap();
     let initial = snapshot().unwrap();
     denied();
     expect_denials(initial.denied + 1);

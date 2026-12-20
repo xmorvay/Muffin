@@ -2,7 +2,7 @@
 
 pub mod profiles;
 
-pub const PORT: &str = "\\TryPullCookie";
+pub const PORT: &str = "\\Muffin";
 pub const VERSION: u64 = 1;
 
 #[derive(Clone, Copy, Default)]

@@ -128,18 +128,18 @@ pub fn change(start: bool, probe: bool) -> io::Result<()> {
 fn package() -> io::Result<PathBuf> {
     let root = Path::new(INSTALL);
     if env::current_exe()?.parent() != Some(root)
-        || root.canonicalize()? != Path::new(r"\\?\C:\Program Files\TryPullCookie")
+        || root.canonicalize()? != Path::new(r"\\?\C:\Program Files\Muffin")
     {
         return Err(io::Error::other(
-            "Run the lab package from C:\\Program Files\\TryPullCookie",
+            "Run the lab package from C:\\Program Files\\Muffin",
         ));
     }
-    Ok(root.join("morvay.inf"))
+    Ok(root.join("muffin.inf"))
 }
 
 pub fn install() -> io::Result<bool> {
     let inf = wide(package()?);
-    let exe = Path::new(INSTALL).join("TryPullCookieService.exe");
+    let exe = Path::new(INSTALL).join("muffin-service.exe");
     if !signed(&exe) || exe.symlink_metadata()?.is_symlink() {
         return Err(io::Error::other("Service signature verification failed"));
     }
@@ -148,7 +148,7 @@ pub fn install() -> io::Result<bool> {
     }
     let manager = Handle::manager(SC_MANAGER_CREATE_SERVICE)?;
     let path = wide(format!("\"{}\"", exe.display()));
-    let dependencies = wide("morvay\0");
+    let dependencies = wide("muffin\0");
     let service = Handle::new(unsafe {
         CreateServiceW(
             manager.0,

@@ -12,11 +12,11 @@ fn synthetic_sqlite_files() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let root = std::env::temp_dir().join(format!("TryPullCookie-{}-{nonce}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("Muffin-{}-{nonce}", std::process::id()));
     fs::create_dir(&root).unwrap();
     for name in [
-        r"TryPullCookieLab\Google\Chrome\User Data\Default\Network\Cookies",
-        r"TryPullCookieLab\Mozilla\Firefox\Profiles\lab.default\cookies.sqlite",
+        r"MuffinLab\Google\Chrome\User Data\Default\Network\Cookies",
+        r"MuffinLab\Mozilla\Firefox\Profiles\lab.default\cookies.sqlite",
     ] {
         let path = root.join(name);
         support::create(&path);

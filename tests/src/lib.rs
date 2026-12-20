@@ -13,7 +13,7 @@ fn classify(name: &str) -> Option<Browser> {
 #[test]
 fn browser_profiles_and_sidecars() {
     for &(browser, root) in ROOTS {
-        let base = format!(r"\TryPullCookieLab\{root}");
+        let base = format!(r"\MuffinLab\{root}");
         if browser == Browser::Firefox {
             for suffix in ["", "-wal", "-shm", "-journal"] {
                 assert_eq!(
@@ -50,18 +50,18 @@ fn browser_profiles_and_sidecars() {
 fn scope_is_component_bound() {
     for path in [
         r"\Users\fixture\Google\Chrome\User Data\Default\Cookies",
-        r"\TryPullCookieLab2\Google\Chrome\User Data\Default\Cookies",
-        r"\TryPullCookieLab\Google\Chrome\User Data\..\Cookies",
-        r"\TryPullCookieLab\Google\Chrome\User Data\Default\Cookies.bak",
-        r"\TryPullCookieLab\Google\Chrome\User Data\Default\Session Storage2\test",
-        r"\TryPullCookieLab\Google\Chrome\User Data\Default\Bookmarks",
-        r"\TryPullCookieLab\Mozilla\Firefox\Profiles\foo\cookies.sqlite-shm.old",
+        r"\MuffinLab2\Google\Chrome\User Data\Default\Cookies",
+        r"\MuffinLab\Google\Chrome\User Data\..\Cookies",
+        r"\MuffinLab\Google\Chrome\User Data\Default\Cookies.bak",
+        r"\MuffinLab\Google\Chrome\User Data\Default\Session Storage2\test",
+        r"\MuffinLab\Google\Chrome\User Data\Default\Bookmarks",
+        r"\MuffinLab\Mozilla\Firefox\Profiles\foo\cookies.sqlite-shm.old",
         "",
     ] {
         assert_eq!(classify(path), None);
     }
     assert_eq!(
-        classify(r"\TRYPULLCOOKIELAB\google\chrome\USER DATA\Default\COOKIES::$DATA"),
+        classify(r"\MUFFINLAB\google\chrome\USER DATA\Default\COOKIES::$DATA"),
         Some(Browser::Chrome)
     );
 }
@@ -95,15 +95,13 @@ fn only_documented_handle_rights_are_removed() {
 fn service_path_is_exact() {
     let valid = |s: &str| shared::profiles::service_image(&s.encode_utf16().collect::<Vec<_>>());
     assert!(valid(
-        r"\Device\HarddiskVolume3\Program Files\TryPullCookie\TryPullCookieService.exe"
+        r"\Device\HarddiskVolume3\Program Files\Muffin\muffin-service.exe"
     ));
+    assert!(!valid(r"\Device\HarddiskVolume3\Temp\muffin-service.exe"));
     assert!(!valid(
-        r"\Device\HarddiskVolume3\Temp\TryPullCookieService.exe"
+        r"\Device\HarddiskVolume3\Temp\Program Files\Muffin\muffin-service.exe"
     ));
-    assert!(!valid(
-        r"\Device\HarddiskVolume3\Temp\Program Files\TryPullCookie\TryPullCookieService.exe"
-    ));
-    assert!(!valid(r"TryPullCookieService.exe"));
+    assert!(!valid(r"muffin-service.exe"));
 }
 
 #[test]
@@ -113,7 +111,7 @@ fn parallel_classification() {
             scope.spawn(|| {
                 for _ in 0..500 {
                     assert_eq!(
-                        classify(r"\TryPullCookieLab\Vivaldi\User Data\Default\Cookies-wal"),
+                        classify(r"\MuffinLab\Vivaldi\User Data\Default\Cookies-wal"),
                         Some(Browser::Vivaldi)
                     );
                     assert_eq!(
