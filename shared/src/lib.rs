@@ -17,6 +17,7 @@ pub struct Snapshot {
     pub context_errors: u64,
     pub trusted: u64,
     pub allowed: u64,
+    pub browsers: u64,
 }
 
 pub fn restrict_handle(desired: u32) -> u32 {
@@ -26,3 +27,12 @@ pub fn restrict_handle(desired: u32) -> u32 {
     const DUP_HANDLE: u32 = 0x0040;
     desired & !(CREATE_THREAD | VM_OPERATION | VM_WRITE | DUP_HANDLE)
 }
+
+pub fn valid_reply(size: u32, value: u64) -> bool {
+    size == 8 && value == VERSION
+}
+
+#[cfg(feature = "windows-sys")]
+extern crate std;
+#[cfg(feature = "windows-sys")]
+pub mod windows;

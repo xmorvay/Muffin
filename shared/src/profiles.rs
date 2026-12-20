@@ -1,4 +1,5 @@
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
+#[repr(u8)]
 pub enum Browser {
     Chrome,
     Edge,
@@ -32,6 +33,19 @@ fn strip<'a>(path: &'a [u16], prefix: &str) -> Option<&'a [u16]> {
 }
 
 const SEP: u16 = b'\\' as u16;
+
+pub fn service_image(name: &[u16]) -> bool {
+    let Some(rest) = strip(name, r"\Device\HarddiskVolume") else {
+        return false;
+    };
+    let (number, path) = component(rest);
+    !number.is_empty()
+        && number.iter().all(|v| (48..=57).contains(v))
+        && same(
+            path,
+            r"Program Files\TryPullCookie\TryPullCookieService.exe",
+        )
+}
 
 fn component(path: &[u16]) -> (&[u16], &[u16]) {
     match path.iter().position(|&c| c == SEP) {

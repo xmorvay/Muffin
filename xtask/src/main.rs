@@ -61,11 +61,15 @@ fn main() -> io::Result<()> {
         }
     };
     let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10");
-    let mut driver = cargo(if check { "check" } else { "build" });
-    run(driver
+    let mut driver = cargo(if check { "clippy" } else { "build" });
+    driver
         .args(["--release", "-p", "morvay"])
         .env("LIBCLANG_PATH", clang()?)
-        .env("RUSTFLAGS", "-C target-feature=+crt-static"))?;
+        .env("RUSTFLAGS", "-C target-feature=+crt-static");
+    if check {
+        driver.args(["--", "-D", "warnings"]);
+    }
+    run(&mut driver)?;
     let inf = Path::new("driver/morvay.inf");
     run(
         Command::new(kits.join("Tools").join(KIT).join("x64/InfVerif.exe"))
@@ -100,6 +104,13 @@ fn main() -> io::Result<()> {
         fs::copy(source.join(exe), out.join(exe))?;
     }
     let bin = kits.join("bin").join(KIT);
+    let apis = kits
+        .join("build")
+        .join(KIT)
+        .join("universalDDIs/x64/UniversalDDIs.xml");
+    run(Command::new(bin.join("x64/ApiValidator.exe"))
+        .arg(format!("-BinaryPath:{}", out.join("morvay.sys").display()))
+        .arg(format!("-SupportedApiXmlFiles:{}", apis.display())))?;
     run(Command::new(bin.join("x86/Inf2Cat.exe"))
         .arg(format!(
             "/driver:{}",
@@ -112,8 +123,9 @@ fn main() -> io::Result<()> {
     if !cat.is_file() {
         return Err(io::Error::other("missing catalog"));
     }
+    run(Command::new(out.join("TryPullCookie.exe")).arg("selftest"))?;
     println!(
-        "[ WARN ] Unsigned lab build in {}. No production altitude or signing.",
+        "[  OK  ] Created unsigned lab build in {} with a sample altitude.",
         out.display()
     );
     if action == "package" {

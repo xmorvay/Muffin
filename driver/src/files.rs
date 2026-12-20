@@ -9,6 +9,7 @@ pub static DENIED: AtomicU64 = AtomicU64::new(0);
 pub static ALLOWED: AtomicU64 = AtomicU64::new(0);
 pub static MISSES: AtomicU64 = AtomicU64::new(0);
 pub static ERRORS: AtomicU64 = AtomicU64::new(0);
+pub static BROWSERS: AtomicU64 = AtomicU64::new(0);
 
 unsafe fn matches_name(data: PFLT_CALLBACK_DATA) -> bool {
     let mut info = null_mut();
@@ -27,7 +28,12 @@ unsafe fn matches_name(data: PFLT_CALLBACK_DATA) -> bool {
         } else {
             let start = name.Buffer.add(usize::from(volume / 2));
             let path = slice::from_raw_parts(start, usize::from((name.Length - volume) / 2));
-            shared::profiles::protected(path).is_some()
+            if let Some(browser) = shared::profiles::protected(path) {
+                BROWSERS.fetch_or(1 << browser as u8, Relaxed);
+                true
+            } else {
+                false
+            }
         }
     };
     unsafe { FltReleaseFileNameInformation(info) };
@@ -51,6 +57,10 @@ pub unsafe extern "C" fn before(
         return FLT_PREOP_SUCCESS_NO_CALLBACK;
     }
     if unsafe { matches_name(data) } {
+        if crate::process::trusted(unsafe { FltGetRequestorProcess(data) }) {
+            unsafe { *context = data.cast() };
+            return FLT_PREOP_SUCCESS_WITH_CALLBACK;
+        }
         unsafe { deny(data) };
         return FLT_PREOP_COMPLETE;
     }

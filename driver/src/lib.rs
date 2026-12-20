@@ -8,6 +8,25 @@ mod sys {
 }
 
 mod files;
+mod port;
+mod process;
+
+fn unicode(value: &str, buffer: &mut [u16]) -> UNICODE_STRING {
+    let mut length = 0;
+    for (slot, c) in buffer.iter_mut().zip(value.encode_utf16()) {
+        *slot = c;
+        length += 2;
+    }
+    UNICODE_STRING {
+        Length: length,
+        MaximumLength: length,
+        Buffer: buffer.as_mut_ptr(),
+    }
+}
+
+fn check(status: NTSTATUS) -> Result<(), NTSTATUS> {
+    if status < 0 { Err(status) } else { Ok(()) }
+}
 
 use core::{
     ptr::null_mut,
@@ -31,9 +50,15 @@ unsafe extern "C" fn attach(
 }
 
 unsafe extern "C" fn unload(_: u32) -> NTSTATUS {
-    let filter = FILTER.swap(null_mut(), Ordering::AcqRel);
+    let filter = FILTER.load(Ordering::Acquire);
     if !filter.is_null() {
-        unsafe { FltUnregisterFilter(filter) };
+        unsafe {
+            port::close();
+            process::unregister();
+            FltUnregisterFilter(filter);
+            process::disconnect();
+        }
+        FILTER.store(null_mut(), Ordering::Release);
     }
     0
 }
@@ -79,7 +104,13 @@ unsafe extern "system" fn DriverEntry(driver: PDRIVER_OBJECT, _: PUNICODE_STRING
         return status;
     }
     FILTER.store(filter, Ordering::Release);
-    let status = unsafe { FltStartFiltering(filter) };
+    let status = unsafe {
+        process::register()
+            .and_then(|_| port::open(filter))
+            .and_then(|_| check(FltStartFiltering(filter)))
+            .err()
+            .unwrap_or(0)
+    };
     if status < 0 {
         unsafe { unload(0) };
     }

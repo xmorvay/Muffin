@@ -12,6 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("cargo::rustc-link-lib=FltMgr");
     println!("cargo::rustc-cdylib-link-arg=/Brepro");
+    println!("cargo::rustc-cdylib-link-arg=/PDBALTPATH:%_PDB%");
     bindgen::Builder::wdk_default(&config)?
         .header_contents("filter.h", "#include <fltKernel.h>\n")
         .allowlist_function("Flt(RegisterFilter|UnregisterFilter|StartFiltering|GetFileNameInformation|ReleaseFileNameInformation|GetRequestorProcess|AllocateContext|SetStreamContext|GetStreamContext|ReleaseContext|CreateCommunicationPort|CloseCommunicationPort|CloseClientPort|SendMessage|QueryInformationFile|CancelFileOpen|GetVolumeProperties|ParseFileNameInformation)")
