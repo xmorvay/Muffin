@@ -32,5 +32,6 @@ tar.exe -a -cf $archive -C $stage @members
 if ($LASTEXITCODE) {throw 'Archive failed'}
 $contents = @(tar.exe -tf $archive)
 if ($LASTEXITCODE -or (Compare-Object $members $contents)) {throw 'Unexpected archive contents'}
+Copy-Item -LiteralPath "$stage\muffin.sys" -Destination "$out\muffin.sys" -Force
 Get-ChecksumLine $archive | Set-Content -LiteralPath "$out\SHA256SUMS.txt" -Encoding ascii
 Get-ChecksumLine $archive

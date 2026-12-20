@@ -34,7 +34,7 @@ jobs:
           zip="Muffin-$TAG-windows-x64.zip"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
           jq -e '.draft == false and (.body | contains("Experimental"))' release.json
-          for file in "$zip" SHA256SUMS.txt; do
+          for file in "$zip" muffin.sys SHA256SUMS.txt; do
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file"
             digest=$(jq -er --arg f "$file" '.assets[] | select(.name == $f) | .digest' release.json)
             [[ "$digest" == "sha256:$(sha256sum "$file" | cut -d" " -f1)" ]]
@@ -45,6 +45,8 @@ jobs:
           names = ['muffin.sys', 'muffin.inf', 'muffin.cat', 'muffin.exe', 'muffin-service.exe']
           with zipfile.ZipFile(sys.argv[1]) as f:
               assert sorted(f.namelist()) == sorted(names + ['SHA256SUMS.txt'])
+              with open('muffin.sys', 'rb') as driver:
+                  assert driver.read() == f.read('muffin.sys')
               assert f.read('SHA256SUMS.txt').decode('ascii').splitlines() == [
                   hashlib.sha256(f.read(n)).hexdigest() + '  ' + n for n in names
               ]
@@ -54,9 +56,9 @@ jobs:
           oras push "$ref" --artifact-type application/vnd.muffin.windows.v1 \
             --annotation "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --annotation "org.opencontainers.image.version=$TAG" \
-            "$zip:application/zip" SHA256SUMS.txt:text/plain
+            "$zip:application/zip" muffin.sys:application/octet-stream SHA256SUMS.txt:text/plain
           oras pull "$ref" -o verified
-          for file in "$zip" SHA256SUMS.txt; do
+          for file in "$zip" muffin.sys SHA256SUMS.txt; do
             cmp "$file" "verified/$file"
             sha256sum "$file" "verified/$file"
           done

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="376" viewBox="0 0 620 376" role="img" aria-labelledby="title">
+  <title id="title">Muffin status in the Windows 11 test guest</title>
+  <rect x=".5" y=".5" width="619" height="375" rx="10" fill="#08090b" stroke="#2a2d31"/>
+  <g font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="18" fill="#F5F6F7">
+    <text x="26" y="37" fill="#C3C9D0"><tspan fill="#7E9C7C" font-weight="bold">&gt;</tspan> muffin.exe status</text>
+    <path d="M26 55H594" stroke="#23262b"/>
+    <text x="26" y="86">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">muffin.sys minifilter is running.</tspan></text>
+    <text x="26" y="112">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Muffin service is running.</tspan></text>
+    <text x="26" y="138">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Located an attached minifilter instance.</tspan></text>
+    <text x="26" y="164">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Received a current driver report.</tspan></text>
+    <text x="26" y="190">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Chrome profile rules.</tspan></text>
+    <text x="26" y="216">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Edge profile rules.</tspan></text>
+    <text x="26" y="242">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Brave profile rules.</tspan></text>
+    <text x="26" y="268">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Vivaldi profile rules.</tspan></text>
+    <text x="26" y="294">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Opera profile rules.</tspan></text>
+    <text x="26" y="320">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled OperaGx profile rules.</tspan></text>
+    <text x="26" y="346">[<tspan x="57" fill="#7E9C7C" font-weight="bold">OK</tspan><tspan x="99">]</tspan><tspan x="121">Enabled Firefox profile rules.</tspan></text>
+  </g>
+</svg>

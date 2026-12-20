@@ -65,4 +65,6 @@ Handle restrictions start at the first matching open. Initial handles, same-fami
 
 ## Packaging
 
-Run `pwsh -File scripts/package.ps1` after guest validation. The script packages the five tested files and an internal SHA-256 manifest. The external manifest covers the ZIP. The [mirror workflow](../.github/workflows/mirror.yml) accepts published releases with the experimental warning, checks the digests, pushes the archive to GHCR and compares the downloaded files byte for byte.
+Run `pwsh -File scripts/package.ps1` after guest validation. The ZIP contains five files and a SHA-256 manifest. The standalone `muffin.sys` matches the driver in the ZIP and shares its entry in the internal manifest. The external manifest covers the ZIP.
+
+The [mirror workflow](../.github/workflows/mirror.yml) checks the release digests, compares the two driver copies and uploads the ZIP, standalone driver and external manifest to GHCR. It then downloads all three files and compares them byte for byte.
