@@ -33,7 +33,7 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
     let mut pid = 0;
     let mut ready = true;
     for (name, label, service) in [
-        (DRIVER, "morvay.sys", false),
+        (DRIVER, "morvay.sys minifilter", false),
         (SERVICE, "TryPullCookie service", true),
     ] {
         match scm::status(name)? {
@@ -46,10 +46,12 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
                 }
             }
             value => {
-                let reason = if value.is_none() {
-                    "not installed"
-                } else {
-                    "not running"
+                let reason = match value {
+                    None => "not installed",
+                    Some(info) if info.dwWin32ExitCode == 577 => {
+                        "blocked by Windows signature policy (error 577)"
+                    }
+                    _ => "not running",
                 };
                 if verbose {
                     Fail.log(format!("{label} is {reason}"));
@@ -59,7 +61,7 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
         }
     }
     if !ready {
-        return Err(io::Error::other("Lab protection unavailable or incomplete"));
+        return Err(io::Error::other("Cannot confirm session protection"));
     }
     attached()
         .map_err(|hr| io::Error::other(format!("Cannot confirm a filter instance (0x{hr:08x})")))?;
@@ -67,14 +69,15 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
         .map_err(|_| io::Error::other("No current driver report"))?
         .snapshot;
     if verbose {
-        Pass.log("Verified the filter instance and synthetic profile service report");
+        Pass.log("Located an attached minifilter instance");
+        Pass.log("Received a current driver report");
 
         if data.trusted != 0 {
             Pass.log("Lab probe authorized");
         }
         if data.name_misses > 0 || data.context_errors > 0 {
             Fail.log(format!(
-                "Name lookups missed {}  Stream context errors {}",
+                "Recorded {} failed name lookups and {} stream context errors",
                 data.name_misses, data.context_errors
             ));
         }

@@ -11,32 +11,56 @@ use std::{env, io, process::ExitCode, thread, time::Duration};
 
 fn selftest() -> io::Result<()> {
     let classify = |path: &str| protected(&path.encode_utf16().collect::<Vec<_>>());
+    let mut databases = Vec::new();
     for &(browser, root) in ROOTS {
         let file = match browser {
-            Browser::Firefox => r"fixture\cookies.sqlite-shm",
+            Browser::Firefox => r"fixture\cookies.sqlite",
             Browser::Opera | Browser::OperaGx => r"Network\Cookies",
-            _ => r"Default\Network\Cookies-wal",
+            _ => r"Default\Network\Cookies",
         };
-        if classify(&format!(r"\TryPullCookieLab\{root}\{file}")) != Some(browser) {
-            return Err(io::Error::other("Profile policy mismatch"));
+        let path = format!(r"\TryPullCookieLab\{root}\{file}");
+        if classify(&path) != Some(browser) {
+            return Err(io::Error::other("Browser profile rule failed"));
         }
+        databases.push((browser, path));
     }
     Pass.log(format!(
-        "Matched {} synthetic browser profiles",
-        ROOTS.len()
+        "Matched {} browser profile layouts",
+        databases.len()
     ));
-    if classify(r"\Users\Test\Google\Chrome\User Data\Default\Network\Cookies").is_some() {
-        return Err(io::Error::other("Profile outside the lab matched"));
+    for (browser, path) in databases {
+        for suffix in ["-journal", "-wal", "-shm"] {
+            if classify(&format!("{path}{suffix}")) != Some(browser) {
+                return Err(io::Error::other("SQLite sidecar rule failed"));
+            }
+        }
     }
-    Pass.log("Excluded the profile outside the lab");
+    Pass.log("Matched SQLite journals, WAL and SHM files");
+    for folder in ["Local Storage", "Session Storage"] {
+        let file = format!(r"\TryPullCookieLab\Google\Chrome\User Data\Default\{folder}\CURRENT");
+        if classify(&file) != Some(Browser::Chrome) {
+            return Err(io::Error::other("Storage path rule failed"));
+        }
+    }
+    Pass.log("Verified local and session storage paths");
+    for root in [r"\Users\Test", r"\TryPullCookieLab2"] {
+        if classify(&format!(
+            r"{root}\Google\Chrome\User Data\Default\Network\Cookies"
+        ))
+        .is_some()
+        {
+            return Err(io::Error::other("Profile rule matched outside the lab"));
+        }
+    }
+    Pass.log("Excluded paths outside the lab directory");
     if shared::restrict_handle(0x7a) != 0x10 {
         return Err(io::Error::other("Unexpected process access mask"));
     }
-    Pass.log("Verified the process access mask");
+    Pass.log("Verified the process handle access mask");
     if shared::valid_reply(1, shared::VERSION) || !shared::valid_reply(8, shared::VERSION) {
         return Err(io::Error::other("Invalid reply handling"));
     }
-    Pass.log("Rejected a malformed policy reply");
+    Pass.log("Validated policy reply lengths");
     Ok(())
 }
 
@@ -55,9 +79,11 @@ fn run() -> io::Result<()> {
                 scm::uninstall()?
             };
             if reboot {
-                Pass.log("Package change accepted, restart required");
+                Pass.log("Applied package changes pending restart");
+            } else if command == "install" {
+                Pass.log("Installed the driver package and service");
             } else {
-                Pass.log(format!("Package {command} completed"));
+                Pass.log("Removed the driver package and service");
             }
         }
         "start" => {
@@ -75,7 +101,7 @@ fn run() -> io::Result<()> {
         }
         "stop" => {
             scm::change(false, false)?;
-            Pass.log("Verified that lab protection is inactive");
+            Pass.log("Confirmed the driver and service are inactive");
         }
         "status" => {
             integrity::inspect(true)?;
@@ -90,17 +116,17 @@ fn run() -> io::Result<()> {
             ] {
                 let path = root.join(item);
                 if !path.is_file() {
-                    Fail.log(format!("{item} missing"));
+                    Fail.log(format!("Missing package file {item}"));
                 } else if signed(&path) {
-                    Pass.log(format!("{item} signature verified"));
+                    Pass.log(format!("Verified Authenticode signature for {item}"));
                 } else {
-                    Fail.log(format!("{item} signature unverified"));
+                    Fail.log(format!("Authenticode verification failed for {item}"));
                 }
             }
             selftest()?;
             let data = integrity::inspect(true)?;
             Pass.log(format!(
-                "Received counters for {} denials, {} allowed opens, {} handle reductions and {} images",
+                "Recorded {} denied opens, {} authorized opens, {} restricted handles and {} image loads",
                 data.denied, data.allowed, data.restricted, data.images
             ));
             for &(browser, _) in shared::profiles::ROOTS {
@@ -125,7 +151,12 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             if let Some(code) = error.raw_os_error() {
-                Fail.log(format!("Windows operation failed (0x{code:08x})"));
+                match code {
+                    577 => Fail.log("Windows rejected the image signature (error 577)"),
+                    1060 => Fail.log("The requested service is not installed"),
+                    5 => Fail.log("Access denied by Windows"),
+                    _ => Fail.log(format!("Windows operation failed (0x{code:08x})")),
+                }
             } else {
                 Fail.log(error);
             }
