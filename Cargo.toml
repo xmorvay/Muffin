@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["driver", "service", "cli", "shared", "tests", "xtask"]
+default-members = ["cli", "service", "shared", "tests", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+shared = { path = "shared" }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Services", "Win32_Storage_InstallableFileSystems", "Win32_Security", "Win32_System_IO", "Win32_System_Threading", "Win32_System_Console", "Win32_Devices_DeviceAndDriverInstallation"] }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+debug = "limited"
+incremental = false

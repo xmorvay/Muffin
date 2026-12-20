@@ -1,0 +1,135 @@
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const TARGET: &str = "x86_64-pc-windows-msvc";
+const KIT: &str = "10.0.26100.0";
+
+fn run(command: &mut Command) -> io::Result<()> {
+    let status = command.status()?;
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "{} returned {status}",
+            command.get_program().to_string_lossy()
+        )));
+    }
+    Ok(())
+}
+
+fn clang() -> io::Result<PathBuf> {
+    if let Some(path) = env::var_os("LIBCLANG_PATH") {
+        return Ok(path.into());
+    }
+    let output =
+        Command::new(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe")
+            .args([
+                "-latest",
+                "-products",
+                "*",
+                "-find",
+                r"VC\Tools\Llvm\x64\bin\libclang.dll",
+                "-utf8",
+            ])
+            .output()?;
+    let dll = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+    if !dll.is_file() {
+        return Err(io::Error::other(
+            "set LIBCLANG_PATH to the LLVM x64 bin directory",
+        ));
+    }
+    Ok(dll.parent().unwrap().to_owned())
+}
+
+fn cargo(action: &str) -> Command {
+    let mut cmd = Command::new(env!("CARGO"));
+    cmd.args([action, "--locked", "--target", TARGET]);
+    cmd
+}
+
+fn main() -> io::Result<()> {
+    env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())?;
+    let action = env::args().nth(1).unwrap_or_default();
+    let check = match action.as_str() {
+        "build" | "package" => false,
+        "check" => true,
+        _ => {
+            return Err(io::Error::other(
+                "usage: cargo xtask build | check | package",
+            ));
+        }
+    };
+    let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10");
+    let mut driver = cargo(if check { "check" } else { "build" });
+    run(driver
+        .args(["--release", "-p", "morvay"])
+        .env("LIBCLANG_PATH", clang()?)
+        .env("RUSTFLAGS", "-C target-feature=+crt-static"))?;
+    let inf = Path::new("driver/morvay.inf");
+    run(
+        Command::new(kits.join("Tools").join(KIT).join("x64/InfVerif.exe"))
+            .arg("/w")
+            .arg(inf),
+    )?;
+    if check {
+        run(&mut cargo("test"))?;
+        run(cargo("clippy").args(["--all-targets", "--", "-D", "warnings"]))?;
+        return run(Command::new(env!("CARGO")).args(["fmt", "--all", "--check"]));
+    }
+    run(cargo("build").args([
+        "--release",
+        "-p",
+        "TryPullCookie",
+        "-p",
+        "TryPullCookieService",
+    ]))?;
+    let target = env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "target".into());
+    let source = target.join(TARGET).join("release");
+    let out = target.join("lab");
+    fs::create_dir_all(&out)?;
+    let cat = out.join("morvay.cat");
+    if cat.exists() {
+        fs::remove_file(&cat)?;
+    }
+    fs::copy(source.join("morvay.dll"), out.join("morvay.sys"))?;
+    fs::copy(inf, out.join("morvay.inf"))?;
+    for exe in ["TryPullCookie.exe", "TryPullCookieService.exe"] {
+        fs::copy(source.join(exe), out.join(exe))?;
+    }
+    let bin = kits.join("bin").join(KIT);
+    run(Command::new(bin.join("x86/Inf2Cat.exe"))
+        .arg(format!(
+            "/driver:{}",
+            out.canonicalize()?
+                .display()
+                .to_string()
+                .trim_start_matches(r"\\?\")
+        ))
+        .arg("/os:10_GE_X64"))?;
+    if !cat.is_file() {
+        return Err(io::Error::other("missing catalog"));
+    }
+    println!(
+        "[ WARN ] Unsigned lab build in {}. No production altitude or signing.",
+        out.display()
+    );
+    if action == "package" {
+        run(Command::new("tar.exe")
+            .arg("-a")
+            .arg("-cf")
+            .arg(target.join("TryPullCookie-lab.zip"))
+            .arg("-C")
+            .arg(&out)
+            .args([
+                "morvay.inf",
+                "morvay.cat",
+                "morvay.sys",
+                "TryPullCookie.exe",
+                "TryPullCookieService.exe",
+            ]))?;
+    }
+    Ok(())
+}

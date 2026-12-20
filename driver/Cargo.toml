@@ -1,0 +1,23 @@
+[package]
+name = "morvay"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared.workspace = true
+
+wdk-sys = "=0.5.2"
+wdk-panic = "=0.5.0"
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[package.metadata.wdk.driver-model]
+driver-type = "WDM"
+
+[build-dependencies]
+wdk-build = "=0.6.0"
+bindgen = "=0.73.2"
