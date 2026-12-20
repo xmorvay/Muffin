@@ -10,20 +10,15 @@
 
 ## File access
 
-Muffin currently applies its rules only to test profiles under `\MuffinLab\` on NTFS.
+Muffin protects browser session files inside the test profiles under `\MuffinLab\` on NTFS.
 
-When an application opens a file, [muffin.sys](driver/src/files.rs#L51) checks its normalized path against the [rules for seven browsers](shared/src/profiles.rs#L78). For Firefox, the same rule covers `cookies.sqlite` and its `-wal`, `-shm` and `-journal` files.
+When a file is opened, [muffin.sys](driver/src/files.rs#L51) matches its normalized path against the [seven browser policies](shared/src/profiles.rs#L78). Firefox coverage includes `cookies.sqlite` and its `-wal`, `-shm` and `-journal` sidecars.
 
-### Who can open a matching file?
+### Access policy
 
-Muffin compares the process opening the file with the [authorized service process](driver/src/process.rs#L27) for the current session. The same check applies to applications running as administrator.
+Only the [Muffin service](driver/src/process.rs#L27) may open a matching file. Every other request is denied by the minifilter before it reaches NTFS.
 
-If the check fails, the driver returns `STATUS_ACCESS_DENIED` before NTFS opens the file.
-
-```rust
-unsafe { deny(data) };
-return FLT_PREOP_COMPLETE;
-```
+The driver returns `STATUS_ACCESS_DENIED` when the access policy does not match.
 
 ### Offline checks
 
