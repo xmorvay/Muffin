@@ -1,4 +1,8 @@
-<h1 align="center">TryPullCookie</h1>
+<h1 align="center">
+  <img src="docs/logo.png" width="96" height="96" alt="">
+  <br>
+  TryPullCookie
+</h1>
 
 <p align="center">A Windows x64 minifilter for browser session files</p>
 
