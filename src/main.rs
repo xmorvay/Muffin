@@ -49,10 +49,10 @@ fn selftest() -> io::Result<()> {
         ))
         .is_some()
         {
-            return Err(io::Error::other("Profile rule matched outside the lab"));
+            return Err(io::Error::other("Profile directory boundary check failed"));
         }
     }
-    Pass.log("Excluded paths outside the lab directory");
+    Pass.log("Checked profile directory boundaries");
     if shared::restrict_handle(0x7a) != 0x10 {
         return Err(io::Error::other("Unexpected process access mask"));
     }
@@ -68,7 +68,8 @@ fn run() -> io::Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let command = args.first().map(String::as_str).unwrap_or("status");
     let probe = command == "start" && args.get(1).is_some_and(|v| v == "--probe");
-    if args.len() > 1 + usize::from(probe) {
+    let live = command == "start" && args.get(1).is_some_and(|v| v == "--browsers");
+    if args.len() > 1 + usize::from(probe || live) {
         return Err(io::Error::other("Unexpected arguments"));
     }
     match command {
@@ -87,20 +88,26 @@ fn run() -> io::Result<()> {
             }
         }
         "start" => {
-            scm::change(true, probe)?;
-            for _ in 0..50 {
+            scm::change(true, args.get(1).map(String::as_str))?;
+            for _ in 0..120 {
                 if let Ok(data) = integrity::inspect(false)
                     && (!probe || data.trusted == 1 && data.allowed > 0)
+                    && (!live || shared::profiles::valid_policy(data.policy))
                 {
                     integrity::inspect(true)?;
                     return Ok(());
                 }
                 thread::sleep(Duration::from_millis(200));
             }
+            if live {
+                return Err(io::Error::other(
+                    "No active browser policy. Stop Muffin, close browsers and check installed publishers",
+                ));
+            }
             return Err(io::Error::other("Startup verification failed"));
         }
         "stop" => {
-            scm::change(false, false)?;
+            scm::change(false, None)?;
             Pass.log("Confirmed the driver and service are inactive");
         }
         "status" => {
@@ -131,14 +138,14 @@ fn run() -> io::Result<()> {
             ));
             for &(browser, _) in shared::profiles::ROOTS {
                 if data.browsers & (1 << browser as u8) != 0 {
-                    Pass.log(format!("Observed a {browser:?} fixture"));
+                    Pass.log(format!("Observed a {browser:?} profile match"));
                 }
             }
         }
         "monitor" => integrity::monitor()?,
         "selftest" => selftest()?,
         "help" | "--help" => println!(
-            "muffin install | uninstall | start [--probe] | stop | status | monitor | diagnostics | selftest"
+            "muffin install | uninstall | start [--probe | --browsers] | stop | status | monitor | diagnostics | selftest"
         ),
         _ => return Err(io::Error::other("Unknown command")),
     }

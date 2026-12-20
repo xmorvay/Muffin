@@ -61,7 +61,7 @@ impl Handle {
         Ok(info)
     }
 
-    fn change(&self, start: bool, probe: bool) -> io::Result<()> {
+    fn change(&self, start: bool, argument: Option<&str>) -> io::Result<()> {
         let final_state = if start {
             SERVICE_RUNNING
         } else {
@@ -71,13 +71,17 @@ impl Handle {
             return Ok(());
         }
         if start {
-            let arg = wide("--probe");
+            let arg = wide(argument.unwrap_or_default());
             let argv = [arg.as_ptr()];
             check(unsafe {
                 StartServiceW(
                     self.0,
-                    u32::from(probe),
-                    if probe { argv.as_ptr() } else { null() },
+                    u32::from(argument.is_some()),
+                    if argument.is_some() {
+                        argv.as_ptr()
+                    } else {
+                        null()
+                    },
                 )
             })?;
         } else {
@@ -111,12 +115,12 @@ pub fn status(name: *const u16) -> io::Result<Option<SERVICE_STATUS_PROCESS>> {
     }
 }
 
-pub fn change(start: bool, probe: bool) -> io::Result<()> {
+pub fn change(start: bool, argument: Option<&str>) -> io::Result<()> {
     let access = if start { SERVICE_START } else { SERVICE_STOP };
     let names = if start {
-        [(DRIVER, false), (SERVICE, probe)]
+        [(DRIVER, None), (SERVICE, argument)]
     } else {
-        [(SERVICE, false), (DRIVER, false)]
+        [(SERVICE, None), (DRIVER, None)]
     };
     for (name, argument) in names {
         if !start && status(name)?.is_none() {
@@ -235,7 +239,7 @@ pub fn uninstall() -> io::Result<bool> {
     } else {
         None
     };
-    change(false, false)?;
+    change(false, None)?;
     let mut reboot = 0;
     if let Some(image) = image {
         check(unsafe { DiUninstallDriverW(null_mut(), inf.as_ptr(), 0, &mut reboot) })?;

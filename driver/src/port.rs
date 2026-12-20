@@ -42,6 +42,8 @@ unsafe extern "C" fn disconnect(_: PVOID) {
 fn snapshot() -> Snapshot {
     Snapshot {
         version: shared::VERSION,
+        policy: process::policy(),
+        overflow: process::OVERFLOW.load(Relaxed),
         denied: files::DENIED.load(Relaxed),
         restricted: process::RESTRICTED.load(Relaxed),
         images: process::IMAGES.load(Relaxed),
@@ -93,6 +95,9 @@ unsafe extern "C" fn publish(filter: PVOID) {
             )
         };
         process::authorize(id, result == 0 && shared::valid_reply(size, reply));
+        if result == 0 && size == 8 && shared::profiles::valid_policy(reply) {
+            process::activate(id, reply);
+        }
     }
     unsafe {
         let _ = PsTerminateSystemThread(0);

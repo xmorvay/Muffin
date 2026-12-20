@@ -1,3 +1,4 @@
+mod browsers;
 use shared::{Snapshot, VERSION, windows::*};
 use std::{
     env,
@@ -60,7 +61,15 @@ fn receive(port: HANDLE, event: HANDLE) -> io::Result<Message> {
     Ok(message)
 }
 
-fn serve(probe: bool) -> io::Result<()> {
+fn serve(probe: bool, live: bool) -> io::Result<()> {
+    let exe = env::current_exe()?;
+    let verified =
+        (probe || live) && exe == Path::new(INSTALL).join("muffin-service.exe") && signed(&exe);
+    let policy = if live && verified {
+        browsers::discover()
+    } else {
+        0
+    };
     let name = wide(shared::PORT);
     let mut port = null_mut();
     if unsafe { FilterConnectCommunicationPort(name.as_ptr(), 0, null(), 0, null(), &mut port) }
@@ -74,8 +83,6 @@ fn serve(probe: bool) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     let event = unsafe { OwnedHandle::from_raw_handle(event) };
-    let exe = env::current_exe()?;
-    let verified = probe && exe == Path::new(INSTALL).join("muffin-service.exe") && signed(&exe);
     let mut fixture = None;
     while !STOP.load(Ordering::Acquire) {
         let msg = receive(port.as_raw_handle(), event.as_raw_handle())?;
@@ -84,7 +91,7 @@ fn serve(probe: bool) -> io::Result<()> {
                 Status: 0,
                 MessageId: msg.header.MessageId,
             },
-            authorization: if verified { VERSION } else { 0 },
+            authorization: if probe && verified { VERSION } else { policy },
         };
         if unsafe {
             FilterReplyMessage(
@@ -97,7 +104,7 @@ fn serve(probe: bool) -> io::Result<()> {
             return Err(io::Error::other("Reply failed"));
         }
         Report::publish(msg.snapshot)?;
-        if verified && msg.snapshot.trusted == 1 && fixture.is_none() {
+        if probe && verified && msg.snapshot.trusted == 1 && fixture.is_none() {
             // open only the lab fixture for attributes and keep its stream alive
             fixture = Some(
                 OpenOptions::new()
@@ -124,14 +131,19 @@ unsafe extern "system" fn start(count: u32, args: *mut *mut u16) {
     if handle.is_null() {
         return;
     }
-    let probe = count == 2
-        && unsafe {
-            let arg = *args.add(1);
-            wide("--probe")
-                .iter()
-                .enumerate()
-                .all(|(i, &c)| *arg.add(i) == c)
-        };
+    let flag = |name: &str| {
+        count == 2
+            && unsafe {
+                let arg = *args.add(1);
+                !arg.is_null()
+                    && wide(name)
+                        .iter()
+                        .enumerate()
+                        .all(|(i, &c)| *arg.add(i) == c)
+            }
+    };
+    let probe = flag("--probe");
+    let live = flag("--browsers");
     let mut status = SERVICE_STATUS {
         dwServiceType: SERVICE_WIN32_OWN_PROCESS,
         dwCurrentState: SERVICE_RUNNING,
@@ -141,7 +153,7 @@ unsafe extern "system" fn start(count: u32, args: *mut *mut u16) {
     if unsafe { SetServiceStatus(handle, &status) } == 0 {
         return;
     }
-    let result = serve(probe);
+    let result = serve(probe, live);
     status.dwControlsAccepted = 0;
     status.dwCurrentState = SERVICE_STOPPED;
     if result.is_err() && !STOP.load(Ordering::Acquire) {

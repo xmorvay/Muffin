@@ -339,7 +339,7 @@ checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
 name = "muffin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "shared",
  "windows-sys 0.61.2",
@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "muffin-driver"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bindgen",
  "shared",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "muffin-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "shared",
  "windows-sys 0.61.2",
@@ -559,7 +559,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -606,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "tests"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "shared",
  "windows-sys 0.61.2",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "zmij"

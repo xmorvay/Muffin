@@ -14,7 +14,7 @@ members = ["driver", "service", "shared", "tests", "xtask"]
 default-members = [".", "service", "shared", "tests", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 
@@ -26,6 +26,10 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_System_SystemInformation",
     "Win32_Security_WinTrust",
     "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Services",
     "Win32_Storage_InstallableFileSystems",
     "Win32_Security",

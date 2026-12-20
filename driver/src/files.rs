@@ -12,13 +12,14 @@ pub static ERRORS: AtomicU64 = AtomicU64::new(0);
 pub static BROWSERS: AtomicU64 = AtomicU64::new(0);
 
 enum PathMatch {
-    Protected,
+    Protected(usize),
     Other,
     Unresolved,
 }
 
 // The address is an opaque completion token. Filter Manager returns it unchanged.
 static UNRESOLVED: u8 = 0;
+static TAGS: [u8; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
 
 unsafe fn classify(data: PFLT_CALLBACK_DATA) -> PathMatch {
     let mut info = null_mut();
@@ -39,9 +40,23 @@ unsafe fn classify(data: PFLT_CALLBACK_DATA) -> PathMatch {
             let path = slice::from_raw_parts(start, usize::from((name.Length - volume) / 2));
             if let Some(browser) = shared::profiles::protected(path) {
                 BROWSERS.fetch_or(1 << browser as u8, Relaxed);
-                PathMatch::Protected
+                PathMatch::Protected(0)
             } else {
-                PathMatch::Other
+                let word = crate::process::policy();
+                if word != 0
+                    && let Some(browser) = shared::profiles::user_profile(path)
+                    && shared::profiles::enabled(word, browser)
+                    && shared::profiles::volume(slice::from_raw_parts(
+                        name.Buffer,
+                        usize::from(volume / 2),
+                    ))
+                    .is_some_and(|(id, _)| id == (word >> 16) as u16)
+                {
+                    BROWSERS.fetch_or(1 << browser as u8, Relaxed);
+                    PathMatch::Protected(browser as usize + 1)
+                } else {
+                    PathMatch::Other
+                }
             }
         }
     };
@@ -66,12 +81,21 @@ pub unsafe extern "C" fn before(
         return FLT_PREOP_SUCCESS_NO_CALLBACK;
     }
     let token = match unsafe { classify(data) } {
-        PathMatch::Protected => {
-            if !crate::process::trusted(unsafe { FltGetRequestorProcess(data) }) {
+        PathMatch::Protected(tag) => {
+            let requestor = unsafe { FltGetRequestorProcess(data) };
+            let allowed = if tag == 0 {
+                crate::process::trusted(requestor)
+            } else {
+                crate::process::family(requestor) == tag
+            };
+            if !allowed {
                 unsafe { deny(data) };
                 return FLT_PREOP_COMPLETE;
             }
-            data.cast()
+            if tag != 0 {
+                crate::process::arm(requestor, tag);
+            }
+            unsafe { TAGS.as_ptr().add(tag).cast_mut().cast() }
         }
         PathMatch::Other => null_mut(),
         PathMatch::Unresolved => (&raw const UNRESOLVED).cast_mut().cast(),
@@ -80,16 +104,18 @@ pub unsafe extern "C" fn before(
     FLT_PREOP_SUCCESS_WITH_CALLBACK
 }
 
-unsafe fn marked(objects: &_FLT_RELATED_OBJECTS) -> bool {
+unsafe fn marked(objects: &_FLT_RELATED_OBJECTS) -> Option<u8> {
     let mut ctx = null_mut();
     let status = unsafe { FltGetStreamContext(objects.Instance, objects.FileObject, &mut ctx) };
     if status >= 0 {
+        let tag = unsafe { ctx.cast::<u8>().read() };
         unsafe { FltReleaseContext(ctx) };
+        return Some(tag);
     }
-    status >= 0
+    None
 }
 
-unsafe fn mark(objects: &_FLT_RELATED_OBJECTS) {
+unsafe fn mark(objects: &_FLT_RELATED_OBJECTS, tag: u8) {
     let mut ctx = null_mut();
     unsafe {
         let kind = FLT_STREAM_CONTEXT as u16;
@@ -101,7 +127,7 @@ unsafe fn mark(objects: &_FLT_RELATED_OBJECTS) {
             &mut ctx,
         );
         if status >= 0 {
-            ctx.cast::<u8>().write(1);
+            ctx.cast::<u8>().write(tag);
             let result = FltSetStreamContext(
                 objects.Instance,
                 objects.FileObject,
@@ -134,14 +160,24 @@ pub unsafe extern "C" fn after(
     }
     let objects = unsafe { &*objects };
     let unresolved = context == (&raw const UNRESOLVED).cast_mut().cast();
-    if !context.is_null() && !unresolved {
-        unsafe { mark(objects) };
-        ALLOWED.fetch_add(1, Relaxed);
-    } else if unsafe { marked(objects) } {
+    let tag = (!context.is_null() && !unresolved).then(|| unsafe { context.cast::<u8>().read() });
+    let existing = unsafe { marked(objects) };
+    if let Some(owner) = existing
+        && tag != Some(owner)
+        && (owner == 0
+            || (crate::process::policy() != 0
+                && crate::process::family(unsafe { FltGetRequestorProcess(data) })
+                    != owner as usize))
+    {
         unsafe {
             FltCancelFileOpen(objects.Instance, objects.FileObject);
             deny(data);
         }
+    } else if let Some(tag) = tag {
+        if existing.is_none() {
+            unsafe { mark(objects, tag) };
+        }
+        ALLOWED.fetch_add(1, Relaxed);
     } else if unresolved {
         // Missing parent directories can fail both normalization and the open.
         // Only a successful open can leave an unchecked handle.

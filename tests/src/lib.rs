@@ -123,3 +123,69 @@ fn parallel_classification() {
         }
     });
 }
+
+#[test]
+fn default_windows_profiles_are_distinct_from_synthetic_data() {
+    use shared::profiles::user_profile;
+    let lookup = |s: &str| user_profile(&s.encode_utf16().collect::<Vec<_>>());
+    for &(browser, root) in ROOTS {
+        let roaming = matches!(
+            browser,
+            Browser::Firefox | Browser::Opera | Browser::OperaGx
+        );
+        let (area, other) = if roaming {
+            ("Roaming", "Local")
+        } else {
+            ("Local", "Roaming")
+        };
+        let item = if browser == Browser::Firefox {
+            r"x.default-release\cookies.sqlite"
+        } else {
+            r"Default\Network\Cookies"
+        };
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            let path = format!(r"\Users\Zoë\AppData\{area}\{root}\{item}{suffix}");
+            assert_eq!(lookup(&path), Some(browser));
+            assert_eq!(classify(&path), None);
+            assert_eq!(lookup(&path.replace(area, other)), None);
+            assert_eq!(lookup(&path.replace("Users", "Users-old")), None);
+            assert_eq!(lookup(&format!("{path}.bak")), None);
+        }
+    }
+}
+#[test]
+fn enrollment_is_bound_to_the_exact_installation_and_volume() {
+    use shared::profiles::*;
+    for (dir, base) in DIRECTORIES.iter().enumerate() {
+        for (i, &(family, file, _)) in IMAGES.iter().enumerate() {
+            let word = policy(3, 1 << (dir * IMAGES.len() + i));
+            let image = |s: &str| browser_image(&s.encode_utf16().collect::<Vec<_>>(), word);
+            let path = format!(r"\Device\HarddiskVolume3\{base}\{file}");
+            assert_eq!(image(&path), Some(family));
+            assert_eq!(image(&path.replace("Volume3", "Volume13")), None);
+            assert_eq!(image(&path.replace(base, "Temp")), None);
+            assert_eq!(image(&path.replace(base, DIRECTORIES[1 - dir])), None);
+            assert_eq!(image(&format!("{path}.exe")), None);
+            for &(b, _) in ROOTS {
+                assert_eq!(enabled(word, b), b == family)
+            }
+        }
+    }
+    for word in [
+        0,
+        1,
+        VERSION,
+        u64::MAX,
+        policy(0, 1),
+        policy(4, 0),
+        policy(3, 1 << 14),
+    ] {
+        assert!(!valid_policy(word));
+    }
+}
+#[test]
+fn thread_rights_are_only_reduced() {
+    for mask in 0..=0xffff {
+        assert_eq!(shared::restrict_thread(mask), mask & !0x30);
+    }
+}

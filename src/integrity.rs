@@ -72,6 +72,14 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
         Pass.log("Located an attached minifilter instance");
         Pass.log("Received a current driver report");
 
+        for &(browser, _) in shared::profiles::ROOTS {
+            if shared::profiles::enabled(data.policy, browser) {
+                Pass.log(format!("Enabled {browser:?} profile rules"));
+            }
+        }
+        if data.overflow != 0 {
+            Fail.log("Browser tracking capacity exceeded");
+        }
         if data.trusted != 0 {
             Pass.log("Lab probe authorized");
         }

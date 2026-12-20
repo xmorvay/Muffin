@@ -1,4 +1,5 @@
 use crate::Snapshot;
+use std::string::String;
 use std::{
     ffi::OsStr,
     fs::File,
@@ -27,6 +28,12 @@ pub fn wide(value: impl AsRef<OsStr>) -> Vec<u16> {
 }
 
 pub fn signed(path: &Path) -> bool {
+    verify(path, None)
+}
+pub fn publisher(path: &Path, name: &str) -> bool {
+    verify(path, Some(name))
+}
+fn verify(path: &Path, expected: Option<&str>) -> bool {
     let Ok(file) = File::open(path) else {
         return false;
     };
@@ -43,11 +50,42 @@ pub fn signed(path: &Path) -> bool {
         dwUnionChoice: WTD_CHOICE_FILE,
         fdwRevocationChecks: WTD_REVOKE_WHOLECHAIN,
         dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
+        dwStateAction: WTD_STATEACTION_VERIFY,
         Anonymous: WINTRUST_DATA_0 { pFile: &mut info },
         ..Default::default()
     };
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    unsafe { WinVerifyTrust(null_mut(), &mut action, addr_of_mut!(data).cast()) == 0 }
+    if expected.is_some() {
+        data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    }
+    unsafe {
+        let ok = WinVerifyTrust(null_mut(), &mut action, addr_of_mut!(data).cast()) == 0
+            && expected.is_none_or(|name| signer(&data).as_deref() == Some(name));
+        data.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(null_mut(), &mut action, addr_of_mut!(data).cast());
+        ok
+    }
+}
+fn signer(data: &WINTRUST_DATA) -> Option<String> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    unsafe {
+        let provider = WTHelperProvDataFromStateData(data.hWVTStateData);
+        provider.as_ref()?;
+        let signer = WTHelperGetProvSignerFromChain(provider, 0, 0, 0);
+        signer.as_ref()?;
+        let cert = WTHelperGetProvCertFromChain(signer, 0).as_ref()?.pCert;
+        cert.as_ref()?;
+        let mut buf = [0u16; 256];
+        let len = CertGetNameStringW(
+            cert,
+            CERT_NAME_SIMPLE_DISPLAY_TYPE,
+            0,
+            null(),
+            buf.as_mut_ptr(),
+            buf.len() as u32,
+        );
+        (len > 1).then(|| String::from_utf16_lossy(&buf[..len as usize - 1]))
+    }
 }
 
 #[repr(C)]

@@ -194,3 +194,25 @@ fn standard_account() {
     denied();
     expect_denials(initial.denied + 1);
 }
+
+#[test]
+#[ignore = "run in an isolated guest before and after activating the minifilter"]
+fn open_latency() {
+    guest(true);
+    let path = env::temp_dir().join(format!("muffin-perf-{}.tmp", std::process::id()));
+    fs::File::create_new(&path).unwrap();
+    let mut nanos = Vec::with_capacity(20_000);
+    for i in 0..21_000 {
+        let start = Instant::now();
+        drop(fs::File::open(&path).unwrap());
+        if i >= 1_000 {
+            nanos.push(start.elapsed().as_nanos())
+        }
+    }
+    fs::remove_file(&path).unwrap();
+    nanos.sort_unstable();
+    println!(
+        "Open/close, n=20000, median={} ns, p95={} ns, p99={} ns",
+        nanos[9999], nanos[18999], nanos[19799]
+    );
+}
