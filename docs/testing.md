@@ -1,6 +1,6 @@
 # Testing
 
-[TryPullCookie](../README.md) targets Windows 11 x64 24H2. Use an isolated guest for driver tests. The [INF](../driver/morvay.inf) uses Microsoft's [PassThrough sample](https://github.com/microsoft/Windows-driver-samples/tree/main/filesys/miniFilter/passThrough) altitude. It can collide with another filter.
+[Muffin](../README.md) targets Windows 11 x64 24H2. Use an isolated guest for driver tests. The [INF](../driver/muffin.inf) uses Microsoft's [PassThrough sample](https://github.com/microsoft/Windows-driver-samples/tree/main/filesys/miniFilter/passThrough) altitude. It can collide with another filter.
 
 ## Test signing
 
@@ -13,11 +13,13 @@ cargo xtask verify
 
 The [signing task](../xtask/src/signing.rs) creates a seven-day RSA test certificate. SignTool signs the driver and both executables with SHA-256. Inf2Cat builds the catalog from the signed driver and the INF. SignTool then signs the catalog.
 
-`target\TryPullCookie-test-signed.zip` contains the five package files and the public certificate. Each run creates a new key. The encrypted temporary PFX is removed after signing. No certificate is installed. `cargo xtask package` builds the separate unsigned archive.
+`target\Muffin-test-signed.zip` contains the five package files and the public certificate. Each run creates a new key. The encrypted temporary PFX is removed after signing. No certificate is installed. `cargo xtask package` builds the separate unsigned archive.
 
 `verify` checks both executables with `/pa`, the driver and catalog with `/kp` and both catalog members with `/kp /c`. It exits with an error if any [SignTool check](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/verifying-the-test-signature) fails.
 
 ## Windows Sandbox
+
+These results cover the build tested before the rename to Muffin. The renamed driver still needs a live guest test.
 
 | Check | Result |
 | --- | --- |
@@ -47,7 +49,7 @@ Microsoft's [preproduction signing](https://learn.microsoft.com/en-us/windows-ha
 
 Microsoft supports [test-signed kernel drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) on a dedicated test system. Use a disposable Windows 11 x64 guest without a network adapter. Keep test certificates and test mode inside the guest. The guest needs a restart for the boot setting to take effect.
 
-The [guest tests](../tests/tests/guest.rs) require an installed, stopped package in `C:\Program Files\TryPullCookie` and create their own fixture directory. Start with no existing `C:\TryPullCookieLab` directory. Set `TRYPULLCOOKIE_GUEST` to `isolated-hyper-v` in each guest test session.
+The [guest tests](../tests/tests/guest.rs) require an installed, stopped package in `C:\Program Files\Muffin` and create their own fixture directory. Start with no existing `C:\MuffinLab` directory. Set `MUFFIN_GUEST` to `isolated-hyper-v` in each guest test session.
 
 1. Run `elevated_lifecycle` as an elevated administrator. It checks the service probe, a hard link, 400 open attempts across eight threads, the driver denial counter, a service restart and filter unload and reload.
 2. Run `standard_account` as a separate standard user. It checks access to the control database and confirms that the driver counted a denied open.
