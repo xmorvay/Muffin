@@ -58,14 +58,15 @@ fn main() -> io::Result<()> {
         .unwrap_or_else(|| "target".into());
     let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10");
     let bin = kits.join("bin").join(KIT);
-    let signed = action == "test-sign";
+    let server = action == "test-sign-server";
+    let signed = server || action == "test-sign";
     let check = match action.as_str() {
         "verify" => return signing::verify(&bin, &target.join("test-signed")),
-        "build" | "package" | "test-sign" => false,
+        "build" | "package" | "test-sign" | "test-sign-server" => false,
         "check" => true,
         _ => {
             return Err(io::Error::other(
-                "usage: cargo xtask build | check | package | test-sign | verify",
+                "usage: cargo xtask build | check | package | test-sign | test-sign-server | verify",
             ));
         }
     };
@@ -93,7 +94,11 @@ fn main() -> io::Result<()> {
         .env("RUSTFLAGS", "-C target-feature=+crt-static")
         .args(["--release", "-p", "muffin", "-p", "muffin-service"]))?;
     let source = target.join(TARGET).join("release");
-    let label = if signed { "test-signed" } else { "lab" };
+    let label = match (server, signed) {
+        (true, _) => "server-2022-test-signed",
+        (_, true) => "test-signed",
+        _ => "lab",
+    };
     let out = target.join(label);
     fs::create_dir_all(&out)?;
     let cat = out.join("muffin.cat");
@@ -101,7 +106,23 @@ fn main() -> io::Result<()> {
         fs::remove_file(&cat)?;
     }
     fs::copy(source.join("muffin_driver.dll"), out.join("muffin.sys"))?;
-    fs::copy(inf, out.join("muffin.inf"))?;
+    let package_inf = out.join("muffin.inf");
+    if server {
+        // Filter Manager on Server 2022 looks under the service key itself.
+        let template = fs::read_to_string(inf)?;
+        let legacy = template.replace(r"Parameters\Instances", "Instances");
+        if legacy == template {
+            return Err(io::Error::other("Missing minifilter instance definitions"));
+        }
+        fs::write(&package_inf, legacy)?;
+        run(
+            Command::new(kits.join("Tools").join(KIT).join("x64/InfVerif.exe"))
+                .args(["/u", "/osver", "NTamd64.10.0...20348"])
+                .arg(&package_inf),
+        )?;
+    } else {
+        fs::copy(inf, package_inf)?;
+    }
     for exe in ["muffin.exe", "muffin-service.exe"] {
         fs::copy(source.join(exe), out.join(exe))?;
     }
@@ -130,7 +151,11 @@ fn main() -> io::Result<()> {
                 .to_string()
                 .trim_start_matches(r"\\?\")
         ))
-        .arg("/os:10_GE_X64"))?;
+        .arg(if server {
+            "/os:ServerFE_X64"
+        } else {
+            "/os:10_GE_X64"
+        }))?;
     if !cat.is_file() {
         return Err(io::Error::other("missing catalog"));
     }

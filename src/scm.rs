@@ -1,6 +1,6 @@
 use shared::windows::*;
 use std::{
-    env, io,
+    env, fs, io,
     path::{Path, PathBuf},
     ptr::{addr_of, addr_of_mut, null, null_mut},
     thread,
@@ -9,8 +9,9 @@ use std::{
 use windows_sys::Win32::{
     Devices::DeviceAndDriverInstallation::{DiInstallDriverW, DiUninstallDriverW},
     Foundation::ERROR_SERVICE_DOES_NOT_EXIST,
-    System::Services::*,
+    System::{Registry::*, Services::*},
 };
+use windows_sys::core::w;
 
 struct Handle(SC_HANDLE);
 
@@ -71,11 +72,12 @@ impl Handle {
         }
         if start {
             let arg = wide("--probe");
+            let argv = [arg.as_ptr()];
             check(unsafe {
                 StartServiceW(
                     self.0,
                     u32::from(probe),
-                    if probe { &arg.as_ptr() } else { null() },
+                    if probe { argv.as_ptr() } else { null() },
                 )
             })?;
         } else {
@@ -184,16 +186,90 @@ pub fn install() -> io::Result<bool> {
     result.map(|_| reboot != 0)
 }
 
+fn driver_store_path(image: &str) -> Option<PathBuf> {
+    let image = image.to_ascii_lowercase();
+    let relative = image.strip_prefix(r"\systemroot\system32\driverstore\filerepository\")?;
+    let hash = relative
+        .strip_prefix("muffin.inf_amd64_")?
+        .strip_suffix(r"\muffin.sys")?;
+    if hash.len() != 16 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(Path::new(r"C:\Windows\System32\DriverStore\FileRepository").join(relative))
+}
+
+fn installed_image() -> io::Result<PathBuf> {
+    let mut buffer = [0u16; 512];
+    let mut length = size_of_val(&buffer) as u32;
+    let error = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SYSTEM\CurrentControlSet\Services\muffin"),
+            w!("ImagePath"),
+            RRF_RT_REG_EXPAND_SZ | RRF_RT_REG_SZ | RRF_NOEXPAND,
+            null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut length,
+        )
+    };
+    if error != 0 {
+        return Err(io::Error::from_raw_os_error(error as i32));
+    }
+    let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+    driver_store_path(&String::from_utf16_lossy(&buffer[..end]))
+        .ok_or_else(|| io::Error::other("Unexpected Muffin driver path"))
+}
+
 pub fn uninstall() -> io::Result<bool> {
     let inf = wide(package()?);
+    let image = if let Some(info) = status(DRIVER)? {
+        let image = installed_image()?;
+        if info.dwServiceType != SERVICE_FILE_SYSTEM_DRIVER
+            || fs::read(&image)? != fs::read(Path::new(INSTALL).join("muffin.sys"))?
+        {
+            return Err(io::Error::other(
+                "Installed driver does not match this package",
+            ));
+        }
+        Some(image)
+    } else {
+        None
+    };
     change(false, false)?;
     let mut reboot = 0;
-    if status(DRIVER)?.is_some() {
+    if let Some(image) = image {
         check(unsafe { DiUninstallDriverW(null_mut(), inf.as_ptr(), 0, &mut reboot) })?;
+        // Server 2022 can remove the INF and binary but leave the stopped service.
+        if reboot == 0 && status(DRIVER)?.is_some() {
+            let driver = Handle::open(DRIVER, 0x10000)?;
+            let state = driver.state()?;
+            if state.dwServiceType != SERVICE_FILE_SYSTEM_DRIVER
+                || state.dwCurrentState != SERVICE_STOPPED
+                || installed_image()? != image
+                || image.try_exists()?
+            {
+                return Err(io::Error::other("Driver registration still in use"));
+            }
+            check(unsafe { DeleteService(driver.0) })?;
+        }
     }
     if status(SERVICE)?.is_some() {
         let service = Handle::open(SERVICE, 0x10000)?;
         check(unsafe { DeleteService(service.0) })?;
     }
     Ok(reboot != 0)
+}
+
+#[test]
+fn only_muffin_driver_store_images_match() {
+    let base = r"\SystemRoot\System32\DriverStore\FileRepository\muffin.inf_amd64_";
+    assert!(driver_store_path(&format!(r"{base}ff95389f76ec74cf\muffin.sys")).is_some());
+    for tail in [
+        r"ff95389f76ec74cf\other.sys",
+        r"ff95389f76ec74cf\..\muffin.sys",
+        r"ff95389f76ec74cg\muffin.sys",
+        r"ff95389f\muffin.sys",
+    ] {
+        assert!(driver_store_path(&format!("{base}{tail}")).is_none());
+    }
 }

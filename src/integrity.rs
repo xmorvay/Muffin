@@ -77,7 +77,7 @@ pub fn inspect(verbose: bool) -> io::Result<Snapshot> {
         }
         if data.name_misses > 0 || data.context_errors > 0 {
             Fail.log(format!(
-                "Recorded {} failed name lookups and {} stream context errors",
+                "Recorded {} opens with unresolved paths and {} stream context errors",
                 data.name_misses, data.context_errors
             ));
         }
@@ -119,7 +119,7 @@ pub fn monitor() -> io::Result<()> {
                 current.name_misses,
                 previous.name_misses,
                 Fail,
-                "Name lookup unavailable",
+                "File opened without a resolved path",
             ),
             (
                 current.allowed,

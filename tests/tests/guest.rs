@@ -17,18 +17,30 @@ use windows_sys::Win32::System::Services::*;
 
 fn guest(elevated: bool) {
     assert_eq!(env::var("MUFFIN_GUEST").as_deref(), Ok("isolated-hyper-v"));
-    let output = Command::new("reg.exe")
+    // Generation 1 guests can lack the BIOS SystemProductName registry value.
+    let output = Command::new("powershell.exe")
         .args([
-            "query",
-            r"HKLM\HARDWARE\DESCRIPTION\System\BIOS",
-            "/v",
-            "SystemProductName",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            r#"
+            $ErrorActionPreference = 'Stop'
+            $system = Get-CimInstance Win32_ComputerSystem
+            $guest = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters'
+            if ($system.Manufacturer -ne 'Microsoft Corporation' -or
+                $system.Model -ne 'Virtual Machine' -or
+                [guid]$guest.VirtualMachineId -eq [guid]::Empty -or
+                (Get-CimInstance Win32_NetworkAdapter -Filter 'PhysicalAdapter=True')) {
+                throw 'Expected an isolated Hyper-V guest'
+            }
+            "#,
         ])
         .output()
         .unwrap();
     assert!(
-        output.status.success()
-            && String::from_utf8_lossy(&output.stdout).contains("Virtual Machine")
+        output.status.success(),
+        "Hyper-V isolation check failed: {}",
+        String::from_utf8_lossy(&output.stderr)
     );
     let groups = Command::new("whoami.exe")
         .args(["/groups", "/fo", "csv", "/nh"])

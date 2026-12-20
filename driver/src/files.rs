@@ -11,28 +11,37 @@ pub static MISSES: AtomicU64 = AtomicU64::new(0);
 pub static ERRORS: AtomicU64 = AtomicU64::new(0);
 pub static BROWSERS: AtomicU64 = AtomicU64::new(0);
 
-unsafe fn matches_name(data: PFLT_CALLBACK_DATA) -> bool {
+enum PathMatch {
+    Protected,
+    Other,
+    Unresolved,
+}
+
+// The address is an opaque completion token. Filter Manager returns it unchanged.
+static UNRESOLVED: u8 = 0;
+
+unsafe fn classify(data: PFLT_CALLBACK_DATA) -> PathMatch {
     let mut info = null_mut();
     let flags = FLT_FILE_NAME_NORMALIZED | FLT_FILE_NAME_QUERY_DEFAULT;
     if unsafe { FltGetFileNameInformation(data, flags, &mut info) } < 0 {
-        MISSES.fetch_add(1, Relaxed);
-        return false;
+        return PathMatch::Unresolved;
     }
     let matched = unsafe {
         let parsed = FltParseFileNameInformation(info);
         let name = &(*info).Name;
         let volume = (*info).Volume.Length;
-        if parsed < 0 || volume == 0 || volume >= name.Length || name.Buffer.is_null() {
-            MISSES.fetch_add(1, Relaxed);
-            false
+        if parsed < 0 || volume == 0 || volume > name.Length || name.Buffer.is_null() {
+            PathMatch::Unresolved
+        } else if volume == name.Length {
+            PathMatch::Other
         } else {
             let start = name.Buffer.add(usize::from(volume / 2));
             let path = slice::from_raw_parts(start, usize::from((name.Length - volume) / 2));
             if let Some(browser) = shared::profiles::protected(path) {
                 BROWSERS.fetch_or(1 << browser as u8, Relaxed);
-                true
+                PathMatch::Protected
             } else {
-                false
+                PathMatch::Other
             }
         }
     };
@@ -56,15 +65,18 @@ pub unsafe extern "C" fn before(
     if unsafe { (*data).RequestorMode } == 0 {
         return FLT_PREOP_SUCCESS_NO_CALLBACK;
     }
-    if unsafe { matches_name(data) } {
-        if crate::process::trusted(unsafe { FltGetRequestorProcess(data) }) {
-            unsafe { *context = data.cast() };
-            return FLT_PREOP_SUCCESS_WITH_CALLBACK;
+    let token = match unsafe { classify(data) } {
+        PathMatch::Protected => {
+            if !crate::process::trusted(unsafe { FltGetRequestorProcess(data) }) {
+                unsafe { deny(data) };
+                return FLT_PREOP_COMPLETE;
+            }
+            data.cast()
         }
-        unsafe { deny(data) };
-        return FLT_PREOP_COMPLETE;
-    }
-    unsafe { *context = null_mut() };
+        PathMatch::Other => null_mut(),
+        PathMatch::Unresolved => (&raw const UNRESOLVED).cast_mut().cast(),
+    };
+    unsafe { *context = token };
     FLT_PREOP_SUCCESS_WITH_CALLBACK
 }
 
@@ -121,7 +133,8 @@ pub unsafe extern "C" fn after(
         return done;
     }
     let objects = unsafe { &*objects };
-    if !context.is_null() {
+    let unresolved = context == (&raw const UNRESOLVED).cast_mut().cast();
+    if !context.is_null() && !unresolved {
         unsafe { mark(objects) };
         ALLOWED.fetch_add(1, Relaxed);
     } else if unsafe { marked(objects) } {
@@ -129,6 +142,10 @@ pub unsafe extern "C" fn after(
             FltCancelFileOpen(objects.Instance, objects.FileObject);
             deny(data);
         }
+    } else if unresolved {
+        // Missing parent directories can fail both normalization and the open.
+        // Only a successful open can leave an unchecked handle.
+        MISSES.fetch_add(1, Relaxed);
     }
     done
 }

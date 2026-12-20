@@ -10,17 +10,11 @@
 
 ## File access
 
-Muffin enforces a browser-aware access policy for session files on NTFS.
+Muffin recognizes session files in [seven browser profile layouts](shared/src/profiles.rs#L78). The rules apply only to synthetic profiles on NTFS.
 
-When a process opens a file, [muffin.sys](driver/src/files.rs#L51) normalizes its path and evaluates it against policies for seven supported browsers. Firefox coverage includes `cookies.sqlite` and its `-wal`, `-shm`, and `-journal` companions.
+When a path matches, the [minifilter](driver/src/files.rs#L60) allows the [authorized service process](driver/src/process.rs#L27) to open the file. It denies access to other applications, including those running as administrator.
 
-### Access policy
-
-The minifilter grants access only to the [authorized Muffin service](driver/src/process.rs#L27) for the current session. Matching requests from other processes are rejected with `STATUS_ACCESS_DENIED` before they reach NTFS.
-
-### Offline checks
-
-Run [`muffin.exe selftest`](src/main.rs#L12) to check the rules without loading the driver or reading browser data.
+Run `muffin.exe selftest` to check the rules offline.
 
 <p align="center">
   <a href="src/main.rs#L12"><img src="docs/selftest.svg" width="560" alt="muffin.exe selftest — offline policy checks"></a>
@@ -36,4 +30,4 @@ cargo xtask build
 target\lab\muffin.exe selftest
 ```
 
-The build writes the driver and executables to `target\lab`. [Kernel testing](docs/testing.md#hyper-v-guest) is still pending.
+Build output goes to `target\lab`. Both [Hyper-V tests](docs/testing.md#hyper-v-guest) passed on Windows Server 2022. Windows 11 kernel testing is still pending.
