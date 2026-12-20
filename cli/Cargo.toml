@@ -1,9 +1,0 @@
-[package]
-name = "TryPullCookie"
-edition.workspace = true
-version.workspace = true
-publish.workspace = true
-
-[dependencies]
-shared = { workspace = true, features = ["windows-sys"] }
-windows-sys.workspace = true

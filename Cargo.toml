@@ -1,7 +1,17 @@
+[package]
+name = "TryPullCookie"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+shared = { workspace = true, features = ["windows-sys"] }
+windows-sys.workspace = true
+
 [workspace]
 resolver = "3"
-members = ["driver", "service", "cli", "shared", "tests", "xtask"]
-default-members = ["cli", "service", "shared", "tests", "xtask"]
+members = ["driver", "service", "shared", "tests", "xtask"]
+default-members = [".", "service", "shared", "tests", "xtask"]
 
 [workspace.package]
 version = "0.1.0"

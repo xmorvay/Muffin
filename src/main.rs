@@ -4,34 +4,39 @@ mod scm;
 
 use log::Level::{Fail, Ok as Pass};
 use shared::{
-    profiles::{Browser, protected},
+    profiles::{Browser, ROOTS, protected},
     windows::signed,
 };
 use std::{env, io, process::ExitCode, thread, time::Duration};
 
 fn selftest() -> io::Result<()> {
-    for (path, expected) in [
-        (
-            r"\TryPullCookieLab\Google\Chrome\User Data\Default\Network\Cookies",
-            Some(Browser::Chrome),
-        ),
-        (
-            r"\TryPullCookieLab\Mozilla\Firefox\Profiles\fixture\cookies.sqlite-shm",
-            Some(Browser::Firefox),
-        ),
-        (
-            r"\Users\Test\Google\Chrome\User Data\Default\Network\Cookies",
-            None,
-        ),
-    ] {
-        if protected(&path.encode_utf16().collect::<Vec<_>>()) != expected {
+    let classify = |path: &str| protected(&path.encode_utf16().collect::<Vec<_>>());
+    for &(browser, root) in ROOTS {
+        let file = match browser {
+            Browser::Firefox => r"fixture\cookies.sqlite-shm",
+            Browser::Opera | Browser::OperaGx => r"Network\Cookies",
+            _ => r"Default\Network\Cookies-wal",
+        };
+        if classify(&format!(r"\TryPullCookieLab\{root}\{file}")) != Some(browser) {
             return Err(io::Error::other("Profile policy mismatch"));
         }
     }
-    if shared::restrict_handle(0x7a) != 0x10 || shared::valid_reply(1, shared::VERSION) {
-        return Err(io::Error::other("Access policy mismatch"));
+    Pass.log(format!(
+        "Matched {} synthetic browser profiles",
+        ROOTS.len()
+    ));
+    if classify(r"\Users\Test\Google\Chrome\User Data\Default\Network\Cookies").is_some() {
+        return Err(io::Error::other("Profile outside the lab matched"));
     }
-    Pass.log("Offline policy checks passed");
+    Pass.log("Excluded the profile outside the lab");
+    if shared::restrict_handle(0x7a) != 0x10 {
+        return Err(io::Error::other("Unexpected process access mask"));
+    }
+    Pass.log("Verified the process access mask");
+    if shared::valid_reply(1, shared::VERSION) || !shared::valid_reply(8, shared::VERSION) {
+        return Err(io::Error::other("Invalid reply handling"));
+    }
+    Pass.log("Rejected a malformed policy reply");
     Ok(())
 }
 
@@ -77,7 +82,12 @@ fn run() -> io::Result<()> {
         }
         "diagnostics" => {
             let root = env::current_exe()?.parent().unwrap().to_owned();
-            for item in ["morvay.sys", "morvay.cat", "TryPullCookieService.exe"] {
+            for item in [
+                "morvay.sys",
+                "morvay.cat",
+                "TryPullCookie.exe",
+                "TryPullCookieService.exe",
+            ] {
                 let path = root.join(item);
                 if !path.is_file() {
                     Fail.log(format!("{item} missing"));
