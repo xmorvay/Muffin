@@ -1,6 +1,6 @@
 # Windows 11 test report
 
-**Experimental prerelease for disposable VMs only.** Windows 11 Enterprise LTSC Evaluation x64, build 26100. Hyper-V Generation 2, four vCPUs, 6 GiB startup RAM with dynamic memory, no network adapter. The guest used test signing with virtual Secure Boot off and no vTPM. Standard Driver Verifier checks targeted `muffin.sys` for one boot.
+**Experimental release for disposable VMs only.** Windows 11 Enterprise LTSC Evaluation x64, build 26100. Hyper-V Generation 2, four vCPUs, 6 GiB startup RAM with dynamic memory, no network adapter. The guest used test signing with virtual Secure Boot off and no vTPM. Standard Driver Verifier checks targeted `muffin.sys` for one boot.
 
 ## Browser sessions
 
@@ -18,7 +18,11 @@ The tests used a fresh local Windows account and headless browsers with the stan
 
 Chrome, Brave and Firefox exited normally in the successful runs. Edge's older headless mode lost the cookie after a normal exit. In the other Edge run, Vivaldi and both Opera builds, the headless processes stayed open. The test runner terminated those test processes before relaunch. All four recovered the cookie. Normal shutdown, interactive browsing, sync, sign-in and updates still need testing.
 
-[Chrome screenshot](Chrome-resume.png) · [Timestamped CLI output](terminal.json)
+### Repeat the browser test
+
+Use the offline Hyper-V guest and the disposable standard account `MuffinQA`. Close every browser before the administrator starts browser mode. In the standard account, set `MUFFIN_GUEST` to `isolated-hyper-v` and run [browser-session.ps1](../tests/browser-session.ps1). Each run uses a unique marker per browser. A missing cookie or a browser that stays open fails the normal relaunch check. The script leaves timed-out processes for inspection.
+
+The [access demo](../tests/examples/demo.rs) is a separate test executable for the `MUFFIN-W11` guest. It checks that the unprotected control and seven test databases exist, tries to open them without reading content and checks the aggregate driver counter. Run it after the synthetic and browser tests. The counter includes background activity. Run `muffin.exe status` as administrator to enumerate filter instances.
 
 ## Enforcement
 
@@ -40,7 +44,7 @@ Three runs of 20,000 cached NTFS opens and closes per configuration, after 1,000
 
 In a 300.76-second Verifier run, all 4,225 repeated database opens were denied. The service used 0.03125 CPU seconds (about 0.003% across four vCPUs) and peaked at 7.86 MiB sampled working set. These figures exclude kernel and browser costs. No crash event or dump was found. Verifier recorded seven loads and seven unloads across development builds. Long-term stability remains unverified.
 
-A later run without Verifier recorded one successful open with an unresolved path across the volume. Its target is unknown. This is a coverage gap. The cumulative counter can flag multiple status samples for the same open.
+A subsequent run without Verifier recorded one successful open with an unresolved path across the volume. Its target is unknown. This is a coverage gap. The cumulative counter can flag multiple status samples for the same open.
 
 ## Guest setup
 
@@ -61,4 +65,4 @@ Handle restrictions start at the first matching open. Initial handles, same-fami
 
 ## Packaging
 
-Run `pwsh -File scripts/package.ps1` after guest validation. The script packages the five tested files and an internal SHA-256 manifest. The external manifest covers the ZIP. The [mirror workflow](../.github/workflows/mirror.yml) accepts published prereleases, checks the digests, pushes the archive to GHCR and compares the downloaded files byte for byte.
+Run `pwsh -File scripts/package.ps1` after guest validation. The script packages the five tested files and an internal SHA-256 manifest. The external manifest covers the ZIP. The [mirror workflow](../.github/workflows/mirror.yml) accepts published releases with the experimental warning, checks the digests, pushes the archive to GHCR and compares the downloaded files byte for byte.

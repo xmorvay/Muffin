@@ -1,4 +1,4 @@
-name: Mirror Windows prerelease
+name: Mirror Windows release
 on:
   release:
     types: [published]
@@ -24,7 +24,7 @@ jobs:
       - uses: oras-project/setup-oras@22ce207df3b08e061f537244349aac6ae1d214f6
         with:
           version: 1.3.0
-      - name: Check the prerelease and verify the mirror after download
+      - name: Check the release and verify the mirror after download
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
@@ -33,7 +33,7 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           zip="Muffin-$TAG-windows-x64.zip"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
-          jq -e '.draft == false and .prerelease == true' release.json
+          jq -e '.draft == false and (.body | contains("Experimental"))' release.json
           for file in "$zip" SHA256SUMS.txt; do
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file"
             digest=$(jq -er --arg f "$file" '.assets[] | select(.name == $f) | .digest' release.json)
