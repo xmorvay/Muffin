@@ -89,13 +89,15 @@ fn main() -> io::Result<()> {
         run(cargo("clippy").args(["--all-targets", "--", "-D", "warnings"]))?;
         return run(Command::new(env!("CARGO")).args(["fmt", "--all", "--check"]));
     }
-    run(cargo("build").args([
-        "--release",
-        "-p",
-        "TryPullCookie",
-        "-p",
-        "TryPullCookieService",
-    ]))?;
+    run(cargo("build")
+        .env("RUSTFLAGS", "-C target-feature=+crt-static")
+        .args([
+            "--release",
+            "-p",
+            "TryPullCookie",
+            "-p",
+            "TryPullCookieService",
+        ]))?;
     let source = target.join(TARGET).join("release");
     let label = if signed { "test-signed" } else { "lab" };
     let out = target.join(label);

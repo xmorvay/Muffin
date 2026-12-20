@@ -6,3 +6,4 @@ publish.workspace = true
 
 [dependencies]
 shared = { workspace = true, features = ["windows-sys"] }
+windows-sys.workspace = true

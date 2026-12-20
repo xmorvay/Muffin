@@ -43,6 +43,17 @@ PnPUtil reported successful package removal. The stopped service remained visibl
 
 Microsoft's [preproduction signing](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/preproduction-driver-signing-and-install) requires a provisioned test machine. [Attestation and WHCP submissions](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs) require an EV certificate linked to the Hardware Dev Center account.
 
+## Hyper-V guest
+
+Microsoft supports [test-signed kernel drivers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/the-testsigning-boot-configuration-option) on a dedicated test system. Use a disposable Windows 11 x64 guest without a network adapter. Keep test certificates and test mode inside the guest. The guest needs a restart for the boot setting to take effect.
+
+The [guest tests](../tests/tests/guest.rs) require an installed, stopped package in `C:\Program Files\TryPullCookie` and create their own fixture directory. Start with no existing `C:\TryPullCookieLab` directory. Set `TRYPULLCOOKIE_GUEST` to `isolated-hyper-v` in each guest test session.
+
+1. Run `elevated_lifecycle` as an elevated administrator. It checks the service probe, a hard link, 400 open attempts across eight threads, the driver denial counter, a service restart and filter unload and reload.
+2. Run `standard_account` as a separate standard user. It checks access to the control database and confirms that the driver counted a denied open.
+
+Both tests are ignored by default. A successful build or package installation does not establish kernel enforcement.
+
 ## Scope
 
 [Status](../src/integrity.rs#L32) checks both services, a filter instance and a recent driver report. Loss of the service revokes the test client's access. The loaded filter retains its file rules.
