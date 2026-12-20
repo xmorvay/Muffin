@@ -21,14 +21,21 @@ The [signing task](../xtask/src/signing.rs) creates a seven-day RSA test certifi
 
 | Check | Result |
 | --- | --- |
-| Offline Rust tests on the host | 8 passed |
+| Offline Rust tests on the host | 9 passed |
 | InfVerif and ApiValidator | Passed |
 | Unsigned package | `0x800B0100` missing signature |
-| Locally signed package | `0x800B0109` untrusted root |
+| Local signature without certificate trust | `0x800B0109` untrusted root |
+| Trusted Root only | `0xE0000242` publisher approval required |
+| Trusted Root and Trusted Publishers | PnPUtil installed the package as `oem0.inf` |
+| SignTool Authenticode verification | 4 files and 2 catalog members passed |
+| SignTool kernel policy | No chain to a Microsoft root |
+| Driver start | Windows error 577, filter absent from `fltmc` |
 | CLI in Sandbox | Blocked by Device Guard |
 | [Kernel tests](../tests/tests/guest.rs) | 2 skipped |
 
-The four signatures passed independent cryptographic checks. Windows rejected the certificate chain in all six SignTool checks. Sandbox added zero packages. Driver load, unload, service restart and kernel access decisions remain untested.
+Two disposable Windows Sandbox sessions reproduced the startup failure on build 26100.10251. Only the guests received the public certificate. Adding it to [Trusted Publishers](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/trusted-publishers-certificate-store) allowed unattended installation. The [kernel signing policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) still rejected the driver.
+
+PnPUtil reported successful package removal. The stopped service remained visible immediately afterward. Both guests were discarded. Filter callbacks, unload, service restart and complete cleanup remain unverified.
 
 ## Where can I test the driver?
 

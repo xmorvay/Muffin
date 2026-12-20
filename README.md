@@ -33,6 +33,6 @@ cargo xtask build
 target\lab\TryPullCookie.exe selftest
 ```
 
-![Four offline policy checks in TryPullCookie](docs/selftest.svg)
+![TryPullCookie offline policy checks](docs/selftest.svg)
 
-The [offline checks](src/main.rs#L12) run without loading the driver. Windows Sandbox rejected the [test signature](docs/testing.md#test-signing), so kernel enforcement remains unverified.
+The [offline checks](src/main.rs#L12) run without loading the driver. [Windows Sandbox](docs/testing.md#windows-sandbox) installed the package but blocked the driver at startup with error 577.
