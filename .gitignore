@@ -2,3 +2,8 @@
 /dist/
 *.pdb
 *.map
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer

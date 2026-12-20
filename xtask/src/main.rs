@@ -1,3 +1,5 @@
+mod signing;
+
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -51,16 +53,22 @@ fn cargo(action: &str) -> Command {
 fn main() -> io::Result<()> {
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap())?;
     let action = env::args().nth(1).unwrap_or_default();
+    let target = env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "target".into());
+    let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10");
+    let bin = kits.join("bin").join(KIT);
+    let signed = action == "test-sign";
     let check = match action.as_str() {
-        "build" | "package" => false,
+        "verify" => return signing::verify(&bin, &target.join("test-signed")),
+        "build" | "package" | "test-sign" => false,
         "check" => true,
         _ => {
             return Err(io::Error::other(
-                "usage: cargo xtask build | check | package",
+                "usage: cargo xtask build | check | package | test-sign | verify",
             ));
         }
     };
-    let kits = PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10");
     let mut driver = cargo(if check { "clippy" } else { "build" });
     driver
         .args(["--release", "-p", "morvay"])
@@ -88,11 +96,9 @@ fn main() -> io::Result<()> {
         "-p",
         "TryPullCookieService",
     ]))?;
-    let target = env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| "target".into());
     let source = target.join(TARGET).join("release");
-    let out = target.join("lab");
+    let label = if signed { "test-signed" } else { "lab" };
+    let out = target.join(label);
     fs::create_dir_all(&out)?;
     let cat = out.join("morvay.cat");
     if cat.exists() {
@@ -103,7 +109,6 @@ fn main() -> io::Result<()> {
     for exe in ["TryPullCookie.exe", "TryPullCookieService.exe"] {
         fs::copy(source.join(exe), out.join(exe))?;
     }
-    let bin = kits.join("bin").join(KIT);
     let apis = kits
         .join("build")
         .join(KIT)
@@ -111,6 +116,20 @@ fn main() -> io::Result<()> {
     run(Command::new(bin.join("x64/ApiValidator.exe"))
         .arg(format!("-BinaryPath:{}", out.join("morvay.sys").display()))
         .arg(format!("-SupportedApiXmlFiles:{}", apis.display())))?;
+    run(Command::new(out.join("TryPullCookie.exe")).arg("selftest"))?;
+    let key = if signed {
+        let key = signing::TestKey::generate(&out)?;
+        for file in [
+            "morvay.sys",
+            "TryPullCookie.exe",
+            "TryPullCookieService.exe",
+        ] {
+            key.sign(&bin, &out.join(file))?;
+        }
+        Some(key)
+    } else {
+        None
+    };
     run(Command::new(bin.join("x86/Inf2Cat.exe"))
         .arg(format!(
             "/driver:{}",
@@ -123,16 +142,22 @@ fn main() -> io::Result<()> {
     if !cat.is_file() {
         return Err(io::Error::other("missing catalog"));
     }
-    run(Command::new(out.join("TryPullCookie.exe")).arg("selftest"))?;
-    println!(
-        "[  OK  ] Created unsigned lab build in {} with a sample altitude.",
-        out.display()
-    );
-    if action == "package" {
-        run(Command::new("tar.exe")
+    if let Some(key) = key {
+        key.sign(&bin, &cat)?;
+        key.remove()?;
+        println!("[  OK  ] Created a locally signed test package. Windows trust is unverified.");
+    } else {
+        println!(
+            "[  OK  ] Created unsigned lab build in {} with a sample altitude.",
+            out.display()
+        );
+    }
+    if action == "package" || signed {
+        let mut archive = Command::new("tar.exe");
+        archive
             .arg("-a")
             .arg("-cf")
-            .arg(target.join("TryPullCookie-lab.zip"))
+            .arg(target.join(format!("TryPullCookie-{label}.zip")))
             .arg("-C")
             .arg(&out)
             .args([
@@ -141,7 +166,11 @@ fn main() -> io::Result<()> {
                 "morvay.sys",
                 "TryPullCookie.exe",
                 "TryPullCookieService.exe",
-            ]))?;
+            ]);
+        if signed {
+            archive.arg("test.cer");
+        }
+        run(&mut archive)?;
     }
     Ok(())
 }
